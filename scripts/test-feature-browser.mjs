@@ -6,7 +6,7 @@ const browser=await chromium.launch({channel:"chrome",headless:true});
 const page=await browser.newPage({viewport:{width:1280,height:900}});
 const errors=[];
 page.on("pageerror",error=>errors.push(error.message));
-const visit=async path=>{console.log(`Checking ${path}`);await page.goto(origin+path,{waitUntil:"domcontentloaded"});await page.waitForSelector(path==="/admin/"?".admin-shell":"main");assert.equal(await page.locator("vite-error-overlay").count(),0);};
+const visit=async path=>{console.log(`Checking ${path}`);await page.goto(origin+path,{waitUntil:"domcontentloaded"});await page.waitForSelector("main");assert.equal(await page.locator("vite-error-overlay").count(),0);};
 try{
  await visit("/calendar/");
  const month=page.locator("#calendar-month");await month.waitFor();
@@ -43,28 +43,7 @@ try{
  await page.waitForURL(origin+"/");await page.waitForFunction(()=>Boolean(window.swup));
  await page.evaluate(()=>window.swup.navigate("/calendar/"));
  await page.waitForSelector("#calendar-month");
- await page.getByRole("button",{name:"下个月",exact:true}).click();
- let saved;
- await page.route("**/api/writing/session/**",route=>route.fulfill({json:{authenticated:true,mode:"dev"}}));
- await page.route("**/api/writing/posts/**",route=>route.fulfill({json:{posts:[],mode:"dev"}}));
- await page.route("**/api/writing/content/**",async route=>{
-  const request=route.request(),url=new URL(request.url());
-  if(request.method()==="GET") {
-   if(url.pathname.includes("/sidebar/"))return route.fulfill({json:{source:JSON.stringify({enable:true,position:"both",leftComponents:[],rightComponents:[],mobileBottomComponents:[]}),version:"s1"}});
-   if(url.pathname.includes("/announcements/"))return route.fulfill({json:{source:JSON.stringify({title:"公告",closable:false,items:[]}),version:"a1"}});
-   return route.fulfill({json:url.pathname.includes("/feeds/")?{source:"[]",version:"v1"}:{items:[]}});
-  }
-  saved=request.postDataJSON();return route.fulfill({json:{ok:true,version:"v2",file:saved.file}});
- });
- await visit("/admin/");
- await page.getByRole("navigation",{name:"后台导航"}).getByRole("button",{name:"朋友圈订阅",exact:true}).click();
- await page.getByLabel("JSON 列表",{exact:true}).fill('[{"name":"Fixture","url":"https://example.test/rss"}]');
- await page.getByRole("button",{name:"保存",exact:true}).click();
- await page.getByText(/已保存/).first().waitFor();
- assert.equal(saved.version,"v1");assert.equal(JSON.parse(saved.source)[0].name,"Fixture");
- await page.unroute("**/api/writing/content/**");
- await page.unroute("**/api/writing/session/**");
- await page.unroute("**/api/writing/posts/**");
+  await page.getByRole("button",{name:"下个月",exact:true}).click();
  const posts=await fs.readdir("dist/posts",{withFileTypes:true});
  const first=posts.find(entry=>entry.isDirectory());assert.ok(first);
  await visit("/posts/"+encodeURIComponent(first.name)+"/");
@@ -84,5 +63,5 @@ try{
  await fs.mkdir(".feature-screenshots",{recursive:true});
  await page.screenshot({path:".feature-screenshots/calendar-mobile.png",fullPage:true});
  assert.deepEqual(errors,[]);
- console.log("Browser verification passed: calendar, offline map, filters, Swup, editor requests, PNG download and mobile layout.");
+ console.log("Browser verification passed: calendar, offline map, filters, Swup, PNG download and mobile layout.");
 }finally{await browser.close();}

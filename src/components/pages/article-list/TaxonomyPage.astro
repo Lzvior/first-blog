@@ -4,11 +4,7 @@ import PageTitle from "@/components/common/PageTitle.astro";
 import { coverImageConfig } from "@/config/coverImageConfig";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import type { ArticleListPost } from "@/types/article-list";
-import {
-	CARD_COVER_SIZES,
-	CARD_COVER_WIDTHS,
-	createArticleListPost,
-} from "@/utils/article-list-posts";
+import { createArticleListPosts } from "@/utils/article-list-posts";
 import { getTagUrl, url } from "@/utils/url-utils";
 import ArticleList from "./ArticleList.astro";
 import "@/styles/pages/article-list.css";
@@ -18,11 +14,8 @@ interface Props {
 	robots?: string;
 }
 const { title, entries, robots } = Astro.props;
-const cards: ArticleListPost[] = [];
-for (const entry of entries)
-	cards.push(
-		await createArticleListPost(entry, CARD_COVER_WIDTHS, CARD_COVER_SIZES),
-	);
+// 批量构建沿用 createArticleListPosts（串行渲染，避免并发跑多条 markdown 管线）
+const cards: ArticleListPost[] = await createArticleListPosts(entries);
 const relatedTags = [...new Set(entries.flatMap((entry) => entry.data.tags))];
 const description = `${title} · ${entries.length} 篇文章`;
 const randomCover = coverImageConfig.randomCoverImage;

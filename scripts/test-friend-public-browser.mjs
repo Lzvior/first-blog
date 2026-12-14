@@ -19,15 +19,8 @@ const report = (results) => ({ schemaVersion: 1, checkedAt, results });
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.route("**/api/writing/**", (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname.includes("/session/")) return route.fulfill({ json: { authenticated: true } });
-    if (url.pathname.includes("/posts/")) return route.fulfill({ json: { posts: [], mode: "deployed" } });
-    if (url.pathname.includes("/content/sidebar/")) return route.fulfill({ json: { source: JSON.stringify({ enable: true, position: "both", leftComponents: [], rightComponents: [], mobileBottomComponents: [] }), version: "s1" } });
-    if (url.pathname.includes("/content/announcements/")) return route.fulfill({ json: { source: JSON.stringify({ title: "测试公告", closable: false, items: [] }), version: "a1" } });
-    return route.fulfill({ json: { source: "[]", version: "f1", items: [] } });
-  });
-  await page.goto(origin + "/admin/#friends", { waitUntil: "domcontentloaded" });
+  // 公开友链卡片的状态更新属于前台逻辑：在友链页取得同源上下文后替换为隔离 DOM。
+  await page.goto(origin + "/friends/", { waitUntil: "domcontentloaded" });
   await page.setContent(`
     <main>
       <article id="auto" class="friend-card" data-friend-url="https://friend.example/">

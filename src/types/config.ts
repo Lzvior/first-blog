@@ -84,6 +84,15 @@ export type SiteConfig = {
 		guestbook: boolean; // 留言板页面开关
 		gallery: boolean; // 相册页面开关
 		collections: boolean; // 收藏API页面开关
+		music: boolean; // 音乐可视化页面开关
+		writing: boolean; // 写作/后台入口开关
+		dynamic: boolean; // 动态页面开关
+		calendar: boolean; // 日历页面开关
+		places: boolean; // 足迹页面开关
+		routines: boolean; // 规划页面开关
+		books: boolean; // 笔记本页面开关
+		pengyou: boolean; // 朋友圈页面开关
+		timeline: boolean; // 时间线页面开关
 		postList: boolean; // 文档页面开关（/list/ 文章列表）
 		archive: boolean; // 归档页面开关
 		about: boolean; // 关于页面开关
@@ -378,6 +387,8 @@ export type HeroStickerConfig = {
 export type HomeConfig = {
 	/** 资料卡横幅图；留空则用站长头像模糊放大兜底。支持 public 绝对路径与远程 URL */
 	avatarBanner?: string;
+	/** 个人资料卡头像；留空则不渲染头像。支持 public 绝对路径与远程 URL */
+	avatar?: string;
 	name: string;
 	displayName?: string; // 首页展示名字（如 MmMing）
 	occupation?: string; // 职业/身份标签（如 后端开发 / 技术博主）
@@ -541,6 +552,7 @@ export type AnnouncementItem = {
 
 export type AnnouncementConfig = {
 	title?: string; // 公告栏标题
+	closable?: boolean; // 是否显示关闭按钮
 	items: AnnouncementItem[]; // 公告列表
 };
 
@@ -825,6 +837,100 @@ export type SponsorConfig = {
 
 // 图像格式类型
 export type ImageFormat = "avif" | "webp" | "png" | "jpg" | "jpeg" | "gif";
+
+/** Astro 响应式图片的布局模式（constrained / fixed / full-width / none） */
+export type ResponsiveImageLayout =
+	| "constrained"
+	| "fixed"
+	| "full-width"
+	| "none";
+
+/** 侧边栏可用组件类型，与 SideBar.astro 的 componentMap 对应 */
+export type WidgetComponentType =
+	| "profile"
+	| "announcement"
+	| "categories"
+	| "tags"
+	| "sidebarToc"
+	| "stats"
+	| "calendar"
+	| "music";
+
+/** 侧边栏组件的位置：顶部固定或跟随滚动 */
+export type WidgetComponentPosition = "top" | "sticky";
+
+/** 组件响应式参数（目前用于分类/标签的折叠阈值） */
+export type WidgetResponsiveConfig = {
+	collapseThreshold?: number;
+};
+
+/** 侧边栏单个组件的配置 */
+export type WidgetComponentConfig = {
+	type: WidgetComponentType;
+	enable: boolean;
+	position: WidgetComponentPosition;
+	/** 是否在文章详情页显示 */
+	showOnPostPage?: boolean;
+	/** 是否在非文章详情页显示 */
+	showOnNonPostPage?: boolean;
+	/** 组件响应式参数（目前用于折叠阈值等） */
+	responsive?: WidgetResponsiveConfig;
+};
+
+/** 移动端底部栏组件配置（与侧边栏配置同构，位置可选） */
+export type MobileBottomComponentConfig = {
+	type: WidgetComponentType;
+	enable: boolean;
+	position?: WidgetComponentPosition;
+	showOnPostPage?: boolean;
+	showOnNonPostPage?: boolean;
+	responsive?: WidgetResponsiveConfig;
+};
+
+/** 侧边栏布局配置 */
+export type SidebarLayoutConfig = {
+	/** 是否启用侧边栏 */
+	enable: boolean;
+	/** 侧边栏位置：仅左、仅右或双侧 */
+	position: "left" | "right" | "both";
+	/** 平板端（769–1279px）显示哪一侧，position 为 both 时生效 */
+	tabletSidebar: "left" | "right";
+	/** 单侧栏时文章详情页是否额外显示另一侧 */
+	showBothSidebarsOnPostPage?: boolean;
+	/** 左侧组件列表 */
+	leftComponents: WidgetComponentConfig[];
+	/** 右侧组件列表 */
+	rightComponents: WidgetComponentConfig[];
+	/** 移动端底部组件列表 */
+	mobileBottomComponents: MobileBottomComponentConfig[];
+};
+
+/** 生日 / 纪念日条目，支持公历或农历按年重复 */
+export type BirthdayItem = {
+	name: string;
+	date: SolarOrLunarDate;
+	icon?: string;
+	note?: string;
+};
+
+/** 节日 API 拉取配置 */
+export type CalendarConfig = {
+	holidayApi: {
+		enable: boolean;
+		url: string;
+		fallbackOnError: boolean;
+		/** 需要覆盖的年份（供周年进度与下一次事件计算） */
+		years: number[];
+	};
+	/** 内置补充节日 */
+	builtinHolidays: Array<{
+		name: string;
+		date: SolarOrLunarDate;
+		icon?: string;
+	}>;
+	/** 生日 / 纪念日 */
+	birthdays: BirthdayItem[];
+};
 
 // 相册元信息（用户在配置文件中填写）
 export type GalleryAlbum = {

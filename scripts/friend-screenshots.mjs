@@ -51,7 +51,7 @@ export async function captureHomepage(url, { browser } = {}) {
 }
 
 export async function uploadScreenshot(bytes, { baseUrl, token, filename, fetchImpl = fetch } = {}) {
-  const { uploadImgbedImage } = await import('../api/_lib/imgbed.mjs');
+  const { uploadImgbedImage } = await import('./lib/imgbed-upload.mjs');
   const uploaded = await uploadImgbedImage(bytes, {
     mimeType: filename?.endsWith('.webp') ? 'image/webp' : 'image/jpeg',
     folder: 'blog/friends/screenshots', fileName: filename,

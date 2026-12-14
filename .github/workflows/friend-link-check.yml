@@ -5,7 +5,7 @@ on:
     - cron: "0 2 * * *"
   workflow_dispatch:
   push:
-    branches: [master]
+    branches: [main]
     paths: [src/data/friends.json, .github/workflows/friend-link-check.yml]
   workflow_call:
     secrets:

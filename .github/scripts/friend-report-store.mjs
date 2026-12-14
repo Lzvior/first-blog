@@ -1,4 +1,5 @@
-export const reportBranch = 'master';
+// 仓库只保留 main 分支（上传分支统一为 main）
+export const reportBranch = 'main';
 export const reportPath = 'reports/friend-links.json';
 
 export function createGitHubApi({ token = process.env.GITHUB_TOKEN, fetcher = fetch } = {}) {
@@ -36,7 +37,7 @@ export async function publishFriendReport(report, { repository = process.env.GIT
   const content = JSON.stringify(report, null, 2) + '\n';
   for (let attempt = 0; attempt < 3; attempt++) {
     const file = await maybeFile(api, fileRoute(root, reportPath));
-    if (file && Date.parse(decode(file).checkedAt) > Date.parse(report.checkedAt)) throw new Error('master 已有较新的检测结果，拒绝覆盖');
+    if (file && Date.parse(decode(file).checkedAt) > Date.parse(report.checkedAt)) throw new Error('main 已有较新的检测结果，拒绝覆盖');
     try {
       await api(updateRoute(root, reportPath), { method: 'PUT', body: {
         branch: reportBranch, message: 'chore: update friend health report [skip ci]',

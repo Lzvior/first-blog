@@ -30,6 +30,8 @@ interface Props {
 	hasOwnH1?: boolean;
 	robots?: string;
 	postCategory?: string;
+	/** 页面级侧边栏位置覆盖：none 时不渲染侧栏（全宽页面用） */
+	sidebarPosition?: "left" | "right" | "both" | "none";
 	/** 文章页相关文章卡片数据（[...slug] 一次性算好；加密文章缺省 → 面板不启用转换） */
 	relatedCards?: RelatedPostCard[];
 	/** 社交分享图（绝对 URL）。文章页传真实封面，其他页留空走站点默认图 */
@@ -67,9 +69,12 @@ const {
 	bannerPostMeta: _bannerPostMeta,
 	articleMeta,
 	wikiMarkdownUrl,
+	sidebarPosition,
 } = Astro.props;
 
 const isPostPage = !!postSlug;
+// 页面级覆盖：sidebarPosition="none" 时该页不渲染侧栏（全宽内容页）
+const hideSidebars = sidebarPosition === "none";
 const navbarWidthFull = siteConfig.navbar.widthFull ?? false;
 
 const navLinks = navBarConfig.links.map((item) => {
@@ -97,9 +102,9 @@ const navLinks = navBarConfig.links.map((item) => {
 	<NavMenuPanel links={navLinks} />
 
 	<div class="relative w-full" id="main-grid-wrapper">
-		<div class="mx-auto max-w-5xl px-4 md:px-6" data-sidebar-position="none" id="main-grid">
-			<div id="left-sidebar-dynamic" class="hidden"></div>
-			<div id="right-sidebar-dynamic" class="hidden"></div>
+		<div class="mx-auto max-w-5xl px-4 md:px-6" data-sidebar-position={sidebarPosition || "none"} id="main-grid">
+			<div id="left-sidebar-dynamic" class:list={{ hidden: hideSidebars }}></div>
+			<div id="right-sidebar-dynamic" class:list={{ hidden: hideSidebars }}></div>
 
 			<main id="swup-container" class="transition-swup-main" data-current-post-category={postCategory || ""}>
 				{isPostPage && (

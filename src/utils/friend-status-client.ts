@@ -1,4 +1,5 @@
 import { isFriendImageUrl } from "./friend-data.mjs";
+import { backendApi } from "@/config/adminConfig";
 import {
 	type FriendStatusReport,
 	friendCheckedTime,
@@ -49,7 +50,7 @@ export async function loadFriendStatuses(
 	fetcher: typeof fetch = fetch,
 ): Promise<void> {
 	try {
-		const response = await fetcher("/api/friend-status", { signal });
+		const response = await fetcher(backendApi("/api/friend-status"), { signal });
 		if (!response.ok) return;
 		const report = await response.json();
 		if (signal?.aborted || !Array.isArray(report?.results)) return;

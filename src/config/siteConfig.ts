@@ -182,6 +182,24 @@ export const siteConfig: SiteConfig = {
 		gallery: false,
 		// 收藏API页面开关
 		collections: true,
+		// 音乐可视化页面开关（对应页面/组件已移除，保留开关位以兼容类型）
+		music: false,
+		// 后台管理入口开关（后台已抽离到独立项目 ../admin，由 EdgeOne/服务器托管）
+		writing: false,
+		// 动态页面开关
+		dynamic: true,
+		// 日历页面开关
+		calendar: true,
+		// 足迹页面开关
+		places: true,
+		// 规划页面开关
+		routines: true,
+		// 笔记本页面开关
+		books: true,
+		// 朋友圈页面开关
+		pengyou: true,
+		// 时间线页面开关
+		timeline: true,
 		// 文档页面开关（/list/ 文章列表，导航栏「文章」下拉里显示为「文档」）
 		postList: true,
 		// 归档页面开关

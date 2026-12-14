@@ -41,7 +41,14 @@ export type {
 } from "../types/mermaidConfig";
 // 核心配置
 export { announcementConfig } from "./announcementConfig"; // 公告配置
+export {
+	adminBaseUrl,
+	adminUrl,
+	apiBaseUrl,
+	backendApi,
+} from "./adminConfig"; // 后台（独立项目 ../admin）连接配置
 export { collectionsApiConfig } from "./collectionsApiConfig"; // 收藏API配置
+export { calendarConfig } from "./calendarConfig"; // 日历配置
 // 功能配置
 export { commentConfig } from "./commentConfig"; // 评论系统配置
 export { coverImageConfig } from "./coverImageConfig"; // 封面图配置

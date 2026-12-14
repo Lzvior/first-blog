@@ -4,7 +4,7 @@
 
 ## 图床配置
 
-Vercel 项目环境变量配置 `IMGBED_BASE_URL=https://image.nocticur.eu.cc` 和 `IMGBED_API_TOKEN`，用于后台上传头像。GitHub 仓库另配置 Actions Secret `IMGBED_API_TOKEN`，用于自动截图；Actions Variable `IMGBED_BASE_URL` 可覆盖相同的默认图床域名。凭据只留在服务端，不写入友链数据或客户端代码。
+ 独立后台（`../admin` 项目，服务器部署）环境变量配置 `IMGBED_BASE_URL` 和 `IMGBED_API_TOKEN`，用于后台上传头像（部署在 `/etc/blog-admin.env`）。GitHub 仓库另配置 Actions Secret `IMGBED_API_TOKEN`，用于自动截图；Actions Variable `IMGBED_BASE_URL` 可覆盖相同的默认图床域名。凭据只留在服务端，不写入友链数据或客户端代码。
 
 头像上传使用 `blog/friends/avatars` 目录，自动截图使用 `blog/friends/screenshots` 目录。接口采用 `/upload?returnFormat=full&uploadFolder=...`、multipart `file` 和 Bearer Token，禁止携带凭据跟随跳转。图片不超过 3 MiB。图床没有配置时仍可添加使用现成头像链接的友链，巡检继续执行。
 
@@ -16,7 +16,7 @@ Vercel 项目环境变量配置 `IMGBED_BASE_URL=https://image.nocticur.eu.cc` �
 
 状态为 `ok`（正常）、`restricted`（401/403/429，检测受限）、`error`（访问异常）和 `unknown`（尚未检测）。反链失败不改变首页可访问状态。任何异常都不会自动停用或删除友链。超过 48 小时的报告由页面标记过期，公开状态接口不可用时仍显示原有卡片。
 
-仓库只保留 `master` 分支，报告固定写入其中的 `reports/friend-links.json`。通过 Contents API 携带文件 SHA 更新，发生版本冲突时有限重试，拒绝覆盖较新的报告，不创建分支或使用强制推送。报告提交带有 `[skip ci]`，CI 也忽略仅报告文件的变更；Vercel 忽略脚本仅在相对上次成功部署的变化全部为报告文件时跳过构建，无法确认时正常构建。报告通过 `/api/friend-status` 读取并缓存五分钟，每次运行还保留 `friend-link-report` 附件。
+ 仓库只保留 `main` 分支（上传分支统一为 main），报告固定写入其中的 `reports/friend-links.json`。通过 Contents API 携带文件 SHA 更新，发生版本冲突时有限重试，拒绝覆盖较新的报告，不创建分支或使用强制推送。报告提交带有 `[skip ci]`，CI 也忽略仅报告文件的变更。报告通过后台（`../admin`）的 `/api/friend-status` 读取并缓存五分钟，每次运行还保留 `friend-link-report` 附件。
 
 ## 截图规则与限制
 

@@ -12,6 +12,7 @@ const packages = new Map([
 	["ri", "@iconify-json/ri"],
 	["simple-icons", "@iconify-json/simple-icons"],
 	["svg-spinners", "@iconify-json/svg-spinners"],
+	["andrsrxn", "@iconify-json/andrsrxn"],
 ]);
 const sets = new Map();
 
