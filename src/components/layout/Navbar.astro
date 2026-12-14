@@ -2,9 +2,15 @@
 import { Picture } from "astro:assets";
 import * as path from "node:path";
 import Icon from "@components/common/Icon.astro";
+import { DARK_MODE, LIGHT_MODE, SYSTEM_MODE } from "@constants/constants";
 import type { ImageMetadata } from "astro";
-import { navBarConfig, siteConfig } from "@/config";
+import DropdownItem from "@/components/common/DropdownItem.astro";
+import ThemeMorphIcon from "@/components/common/ThemeMorphIcon.astro";
+import { announcementConfig, navBarConfig, siteConfig } from "@/config";
 import { LinkPresets } from "@/constants/link-presets";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+import type { NavBarLink } from "@/types/config";
 import { getFallbackFormat, getImageFormats } from "@/utils/image-utils";
 import { url } from "@/utils/url-utils";
 import DropdownMenu from "./DropdownMenu.astro";
@@ -16,6 +22,37 @@ let links = navBarConfig.links.map((item) => {
 	if (typeof item === "number") return LinkPresets[item];
 	return item;
 });
+
+// 共享下拉面板的内容页：带子菜单的导航项各占一页，
+// 页序号与触发器容器上的 data-dropdown-index 配对
+interface NavbarDropdownPage {
+	index: number;
+	children: NavBarLink[];
+}
+
+const dropdownPages: NavbarDropdownPage[] = links
+	.map((link, index) => ({
+		index,
+		children: (link.children ?? [])
+			.map((child) => (typeof child === "number" ? LinkPresets[child] : child))
+			.filter((child): child is NavBarLink => child !== null),
+	}))
+	.filter((page) => page.children.length > 0);
+
+// 工具面板主题行的三段滑块，值对应 setting-utils 的 LIGHT_DARK_MODE
+const toolsThemeOptions = [
+	{
+		value: LIGHT_MODE,
+		label: i18n(I18nKey.themeLight),
+		icon: "material-symbols:wb-sunny-outline-rounded",
+	},
+	{
+		value: DARK_MODE,
+		label: i18n(I18nKey.themeDark),
+		icon: "material-symbols:dark-mode-outline-rounded",
+	},
+	{ value: SYSTEM_MODE, label: i18n(I18nKey.themeSystem), icon: "mdi:monitor" },
+];
 
 const logoValue = siteConfig.navbar.logo?.value || "";
 const isLocalSrcLogo =
@@ -79,27 +116,198 @@ if (isLocalSrcLogo) {
 					<span class="navbar-moving-icon__glyph navbar-moving-icon__glyph--current" data-navbar-icon-current></span>
 					<span class="navbar-moving-icon__glyph navbar-moving-icon__glyph--next" data-navbar-icon-next></span>
 				</span>
-				{links.map((l) => <DropdownMenu link={l} />)}
+				{links.map((l, i) => <DropdownMenu link={l} index={i} />)}
+
+				<!-- 共享下拉面板：悬停跟随导航项左右滑动，内容页交叉淡换 -->
+				{dropdownPages.length > 0 && (
+					<div class="navbar-dropdown-panel" data-navbar-dropdown-panel>
+						<span class="navbar-dropdown-arrow" aria-hidden="true"></span>
+						<div class="navbar-dropdown-box">
+							{dropdownPages.map((page) => (
+								<div class="navbar-dropdown-page" data-dropdown-page={page.index}>
+									<!-- 悬停高亮：每页一个药丸，随该页一起淡换 -->
+									<span
+										aria-hidden="true"
+										class="navbar-dropdown-highlight"
+									></span>
+									{page.children.map((child, childIndex) => {
+										const isLast = childIndex === page.children.length - 1;
+										return child.action ? (
+											<button
+												type="button"
+												class={`dropdown-item action-item flex transition whitespace-nowrap items-center justify-start! w-full btn-plain scale-animation h-9 px-3 font-medium active:scale-95 ${isLast ? "" : "mb-0.5"}`}
+												data-action={child.action}
+											>
+												{child.icon && <Icon name={child.icon} is:inline class="text-[1.2rem] mr-3 navbar-icon" />}
+												<span>{child.name}</span>
+											</button>
+										) : (
+											<DropdownItem
+												href={child.external ? child.url : url(child.url)}
+												target={child.external ? "_blank" : undefined}
+												isLast={isLast}
+												class="dropdown-item"
+											>
+												{child.icon && <Icon name={child.icon} is:inline class="text-[1.2rem] mr-3 navbar-icon" />}
+												<span>{child.name}</span>
+												{child.external && (
+													<Icon name="fa7-solid:arrow-up-right-from-square" is:inline class="text-[0.7rem] text-black/25 dark:text-white/25 ml-auto" />
+												)}
+											</DropdownItem>
+										);
+									})}
+								</div>
+							))}
+						</div>
+					</div>
+				)}
 			</div>
 		</div>
 
-		<!-- 右段：搜索 + 快捷键（滚动收缩成球），移动端追加菜单按钮 -->
+		<!-- 右段：工具按钮（悬停浮出工具面板，窄屏亦可用）+ 菜单按钮（窄屏），
+		     滚动收缩成球 -->
 		<div class="navbar-seg navbar-seg--right">
-			<button aria-label="Search" name="Search" class="btn-plain h-9 nav-search-btn" id="nav-search-btn">
-				<span class="nav-search-btn__shortcut" data-shortcut>⌘ K</span>
-				<Icon name="material-symbols:search-rounded" is:inline class="text-[1.4rem]" style="font-variation-settings: 'wght' 700"></Icon>
+			<button
+				aria-label={i18n(I18nKey.tools)}
+				aria-controls="nav-tools-panel"
+				aria-expanded="false"
+				class="btn-plain h-9 w-9 inline-flex"
+				id="nav-tools-btn"
+				name="Tools"
+				type="button"
+			>
+				<Icon name="material-symbols:tune-rounded" is:inline class="text-[1.4rem]" style="font-variation-settings: 'wght' 700"></Icon>
 			</button>
 			<button aria-label="Menu" name="Nav Menu" class="btn-plain h-9 w-9 lg:hidden!" id="nav-menu-switch">
 				<Icon name="material-symbols:menu-rounded" is:inline class="text-[1.2rem]"></Icon>
 			</button>
 		</div>
+
+		<!-- 工具面板：桌面端悬停/聚焦右段工具按钮浮出（搜索/公告/主题）。
+		     挂在 segments 下，避开右段滚动收缩态 overflow:hidden 对面板的裁剪 -->
+		<div class="nav-tools-panel" id="nav-tools-panel">
+			<div aria-label={i18n(I18nKey.tools)} class="nav-tools-box" role="menu">
+				<!-- 悬停高亮：整只箱体只有一个药丸，行与行之间滑动而非各自刷底 -->
+				<span class="nav-tools-highlight" aria-hidden="true"></span>
+				<button
+					class="nav-tools-item"
+					data-nav-search-trigger
+					data-nav-tools-stop
+					role="menuitem"
+					type="button"
+				>
+					<Icon name="material-symbols:search-rounded" is:inline class="nav-tools-item__icon" />
+					<span>{i18n(I18nKey.search)}</span>
+					<!-- 快捷键与 SearchModal 的 Ctrl/Cmd+K 绑定一致，修饰键由脚本按平台改写 -->
+					<kbd aria-hidden="true" class="nav-tools-keys">
+						<span data-nav-tools-modifier>Ctrl</span>
+						<span>K</span>
+					</kbd>
+				</button>
+				{announcementConfig.items.length > 0 && (
+					<button
+						class="nav-tools-item"
+						data-nav-tools-stop
+						id="nav-tools-announcement"
+						role="menuitem"
+						type="button"
+					>
+						<Icon name="material-symbols:notifications-outline-rounded" is:inline class="nav-tools-item__icon" />
+						<span>{i18n(I18nKey.announcement)}</span>
+					</button>
+				)}
+				<div class="nav-tools-item nav-tools-item--group" data-nav-tools-stop="group">
+					<ThemeMorphIcon class="nav-tools-item__icon" />
+					<span>{i18n(I18nKey.theme)}</span>
+					<div
+						aria-label={i18n(I18nKey.theme)}
+						class="nav-tools-segments"
+						role="group"
+					>
+						<span class="nav-tools-thumb" aria-hidden="true"></span>
+						{toolsThemeOptions.map((option) => (
+							<button
+								aria-checked="false"
+								aria-label={option.label}
+								class="nav-tools-segment"
+								data-nav-tools-theme={option.value}
+								role="menuitemradio"
+								title={option.label}
+								type="button"
+							>
+								<Icon name={option.icon} is:inline class="nav-tools-segment__icon" />
+							</button>
+						))}
+					</div>
+				</div>
+			</div>
+		</div>
 	</div>
+
+	<!-- 公告弹窗：工具面板公告入口点击后居中展示公告列表。
+	     外壳直接复用 .privacy-* 那套弹窗系统（privacy-modal.css）——
+	     站点协议弹窗本来就用它，公告再抄一份数值只会越走越偏。
+	     原生 <dialog> + showModal 白拿焦点陷阱、Esc 与背景 inert -->
+	{announcementConfig.items.length > 0 && (
+		<dialog
+			aria-label={announcementConfig.title || i18n(I18nKey.announcement)}
+			id="nav-announcement-modal"
+			class="privacy-modal"
+		>
+			<div class="privacy-overlay" data-nav-announcement-close></div>
+			<div class="privacy-panel">
+				<div class="privacy-header">
+					<h2 class="privacy-title nav-announcement-title">
+						<Icon name="material-symbols:notifications-outline-rounded" is:inline class="nav-announcement-title-icon"></Icon>
+						{announcementConfig.title || i18n(I18nKey.announcement)}
+					</h2>
+					<button aria-label={i18n(I18nKey.announcementClose)} class="privacy-close" data-nav-announcement-close type="button">
+						<Icon name="material-symbols:close-rounded" is:inline></Icon>
+					</button>
+				</div>
+				<div class="privacy-body">
+					<div class="nav-announcement-list">
+						{announcementConfig.items
+							.slice()
+							.sort((a, b) => b.sort - a.sort)
+							.map((item) => (
+								<article class="nav-announcement-item">
+									<div class="nav-announcement-item__header">
+										<span class="nav-announcement-item__tag">{item.tag}</span>
+										<span class="nav-announcement-item__title">{item.title}</span>
+										<time class="nav-announcement-item__time">{item.time}</time>
+									</div>
+									<p class="nav-announcement-item__content">{item.content}</p>
+									{item.link && (
+										<a href={item.link} class="nav-announcement-item__link btn-line text-sm">
+											{i18n(I18nKey.viewDetails)}
+											<Icon name="fa7-solid:arrow-right" is:inline class="ml-2 text-xs"></Icon>
+										</a>
+									)}
+								</article>
+							))}
+					</div>
+				</div>
+				<div class="privacy-footer">
+					<button class="privacy-confirm-btn" data-nav-announcement-close type="button">
+						{i18n(I18nKey.gotIt)}
+					</button>
+				</div>
+			</div>
+		</dialog>
+	)}
 </div>
 
 <!-- 样式已迁移至 src/styles/layout/navbar-new.css -->
 
 <script>
+import { DARK_MODE, LIGHT_MODE, SYSTEM_MODE } from "@constants/constants";
+import { getStoredTheme, setTheme } from "@/utils/setting-utils";
 import { requestSearchModalToggle } from "@/utils/search-modal-controller";
+import {
+	repositionNavbarDropdown,
+	syncNavbarDropdownOnHover,
+} from "@/utils/navbar-dropdown-controller";
 import {
 	definePageIsland,
 	definePersistentIsland,
@@ -149,6 +357,38 @@ function pathMatches(currentPath: string, href: string): boolean {
 	const hp = normalizePath(href);
 	if (hp === '/') return cp === '/';
 	return cp === hp || cp.startsWith(hp + '/');
+}
+
+/**
+ * 一个导航项可匹配的全部路径：自身 href、共享面板里的子菜单 href（二级激活则一级
+ * 也选中）、以及配置声明的额外前缀。
+ */
+function getItemPaths(item: HTMLElement): string[] {
+	const hrefs: string[] = [];
+	const selfLink = item.querySelector(':scope > a') as HTMLAnchorElement | null;
+	const selfHref = selfLink?.getAttribute('href');
+	if (selfHref) hrefs.push(selfHref);
+
+	const pageIndex = item.dataset.dropdownIndex;
+	const page = pageIndex !== undefined
+		? document.querySelector(`[data-navbar-dropdown-panel] [data-dropdown-page="${pageIndex}"]`)
+		: null;
+	page?.querySelectorAll('.dropdown-item[href]').forEach((el) => {
+		const href = (el as HTMLAnchorElement).getAttribute('href');
+		if (href) hrefs.push(href);
+	});
+
+	const activePathPrefixes = item.dataset.activePathPrefixes
+		?.split(/\s+/)
+		.filter(Boolean) ?? [];
+	return [...hrefs, ...activePathPrefixes];
+}
+
+/** 按路径找出应激活的导航项，无匹配返回 null。 */
+function findItemByPath(navContainer: HTMLElement, currentPath: string): HTMLElement | null {
+	return Array.from(
+		navContainer.querySelectorAll<HTMLElement>(':scope > .dropdown-container'),
+	).find((item) => getItemPaths(item).some((href) => pathMatches(currentPath, href))) ?? null;
 }
 
 function moveHighlight(navContainer: HTMLElement, hoverBorder: HTMLElement, item: HTMLElement | null) {
@@ -390,13 +630,11 @@ function initHoverSlider(animateActiveChange = false) {
 	const navItems = Array.from(_navContainer.querySelectorAll(':scope > .dropdown-container')) as HTMLElement[];
 
 	/**
-	 * 选中判定：
-	 * - 单项导航：直接匹配自身 href
-	 * - 下拉导航：匹配自身 href 或任一子菜单 href（二级激活则一级也选中）
+	 * 选中判定：单项导航匹配自身 href，下拉导航匹配自身或任一子菜单 href，
+	 * 外加配置声明的额外前缀（见 getItemPaths）。
 	 */
 	function detectActiveItem() {
-		const currentPath = window.location.pathname;
-		let activeItem: HTMLElement | null = null;
+		const activeItem = findItemByPath(_navContainer, window.location.pathname);
 		const previousItem = _navbarActiveItem?.isConnected
 			? _navbarActiveItem
 			: _navContainer.querySelector('.nav-item-active') as HTMLElement | null;
@@ -404,29 +642,6 @@ function initHoverSlider(animateActiveChange = false) {
 		const iconSnapshot = iconParts
 			? captureNavbarIconSnapshot(iconParts)
 			: { rect: null, markup: '' };
-
-		navItems.forEach((item) => {
-			// 收集所有可匹配的路径：自身、子菜单和配置声明的额外前缀。
-			const hrefs: string[] = [];
-			const selfLink = item.querySelector(':scope > a') as HTMLAnchorElement | null;
-			if (selfLink) {
-				const href = selfLink.getAttribute('href');
-				if (href) hrefs.push(href);
-			}
-			item.querySelectorAll('.dropdown-item[href]').forEach((el) => {
-				const a = el as HTMLAnchorElement;
-				const href = a.getAttribute('href');
-				if (href) hrefs.push(href);
-			});
-
-			const activePathPrefixes = item.dataset.activePathPrefixes
-				?.split(/\s+/)
-				.filter(Boolean) ?? [];
-			const matched = [...hrefs, ...activePathPrefixes].some((href) =>
-				pathMatches(currentPath, href),
-			);
-			if (matched && !activeItem) activeItem = item;
-		});
 
 		navItems.forEach((item) => item.classList.toggle('nav-item-active', item === activeItem));
 		_navbarActiveItem = activeItem;
@@ -450,14 +665,21 @@ function initHoverSlider(animateActiveChange = false) {
 	}
 
 	navItems.forEach((item) => {
-		const handler = () => moveHighlight(_navContainer, _hoverBorder, item);
+		const handler = () => {
+			moveHighlight(_navContainer, _hoverBorder, item);
+			syncNavbarDropdownOnHover(item);
+		};
 		item.addEventListener('mouseenter', handler);
 		_hoverSliderMouseEnterHandlers.push([item, handler]);
 	});
 
 	_navContainer.addEventListener('mouseleave', () => {
-		const activeItem = _navContainer.querySelector('.nav-item-active') as HTMLElement | null;
-		moveHighlight(_navContainer, _hoverBorder, activeItem);
+		// 回落到当前页的激活项，且必须按 URL 现算：点击导航项后 swup 立刻 pushState，
+		// 但容器替换与 page:view 还没到，DOM 上的 .nav-item-active 仍是旧页的。
+		// 直接读它就会在鼠标移出时把高亮闪回原页那一项，等导航完成再跳回来。
+		moveHighlight(_navContainer, _hoverBorder, findItemByPath(_navContainer, window.location.pathname));
+		// 面板是导航行的子节点，悬停进面板不会触发 mouseleave；只有真正离开才收起
+		syncNavbarDropdownOnHover(null);
 	}, { signal: _hoverSliderAbortController.signal });
 
 	_navContainer.addEventListener('mouseenter', () => {
@@ -475,6 +697,7 @@ function initHoverSlider(animateActiveChange = false) {
 			const parts = getNavbarIconParts(_navContainer);
 			const template = getNavbarIconTemplate(activeItem);
 			if (parts && template) setNavbarIconBox(_navContainer, parts.layer, template);
+			repositionNavbarDropdown();
 		});
 	}
 
@@ -588,32 +811,390 @@ function initNavbarScrollLayout() {
 // 滚动/尺寸监听绑在 window 与 ResizeObserver 上，跨导航一直有效，只需装一次
 definePersistentIsland("navbar:scroll-layout", initNavbarScrollLayout);
 
-function initSearchShortcut() {
-	const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
-	const text = isMac ? "⌘K" : "Ctrl K";
-	document.querySelectorAll("[data-shortcut]").forEach((el) => {
-		el.textContent = text;
-	});
-}
-
 // generation === 0 就是首次加载：此时激活项已经是服务端渲染好的，不要做位移过渡；
-// 导航后才需要动画。原先首次加载只在模块顶层调了 initHoverSlider()，
-// initSearchShortcut() 却只挂在 astro:page-load 上 —— 而该事件首次加载并不触发，
-// 于是直接打开页面时快捷键提示（⌘K / Ctrl K）一直是空的
+// 导航后才需要动画。导航栏 DOM 跨导航常驻，unmount 只需解绑监听与观察者，
+// 换代重挂由 mount 开头的 cleanupHoverSlider 再兜一层
 definePageIsland({
 	name: "navbar:hover-slider",
 	mount: ({ generation }) => {
 		initHoverSlider(generation > 0);
-		initSearchShortcut();
 	},
+	unmount: cleanupHoverSlider,
 });
 
-// Navbar search button → open search modal
-// 使用事件委托绑定在 #navbar 上，Swup 导航后无需重新绑定
+// ===== 右段工具面板（桌面端）：悬停/聚焦展开 公告 / 主题 / 搜索 =====
+// 导航栏在 Swup 容器之外、本模块只执行一次，事件直接绑在持久节点上
+const TOOLS_CLOSE_DELAY = 260;
+
+const toolsButton = document.getElementById("nav-tools-btn");
+const toolsPanel = document.getElementById("nav-tools-panel");
+let toolsCloseTimer: number | null = null;
+let toolsRepositionFrame = 0;
+let toolsPointerInside = false;
+
+function isToolsPanelOpen(): boolean {
+	return toolsPanel?.classList.contains("is-open") ?? false;
+}
+
+function cancelToolsClose(): void {
+	if (toolsCloseTimer !== null) {
+		window.clearTimeout(toolsCloseTimer);
+		toolsCloseTimer = null;
+	}
+}
+
+function scheduleToolsClose(): void {
+	if (toolsCloseTimer !== null) return;
+	toolsCloseTimer = window.setTimeout(() => {
+		toolsCloseTimer = null;
+		closeToolsPanel();
+	}, TOOLS_CLOSE_DELAY);
+}
+
+// 面板与视口左右边缘、指针与箱体左右边缘共用的最小留白
+const TOOLS_EDGE_INSET = 12;
+
+function clampValue(value: number, min: number, max: number): number {
+	return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * 面板定位：箱体水平中心对准工具按钮中心，指针落在箱体中央。
+ * 视口右侧放不下时箱体整体内收（左右各留 TOOLS_EDGE_INSET），
+ * --tools-anchor-x 记录按钮中心相对面板左缘的偏移，指针沿箱沿滑动、
+ * 缩放原点同步跟上。
+ * 滚动收缩后右段变成吸附在导航中段旁的小球，固定 right 会与小球脱节，
+ * 所以每次展开都实测。读写分组：先集中量测再一次性写入，避免反复强制同步布局。
+ */
+function positionToolsPanel(): void {
+	if (!toolsButton || !toolsPanel) return;
+	const segments = toolsButton.closest(".navbar-segments");
+	if (!segments) return;
+	const segmentsRect = segments.getBoundingClientRect();
+	const buttonRect = toolsButton.getBoundingClientRect();
+	const panelWidth = toolsPanel.offsetWidth;
+	const viewportWidth = document.documentElement.clientWidth;
+	const center = buttonRect.left + buttonRect.width / 2;
+
+	const left = clampValue(
+		center - panelWidth / 2,
+		TOOLS_EDGE_INSET,
+		viewportWidth - panelWidth - TOOLS_EDGE_INSET,
+	);
+	const anchorX = clampValue(
+		center - left,
+		TOOLS_EDGE_INSET,
+		panelWidth - TOOLS_EDGE_INSET,
+	);
+
+	toolsPanel.style.left = `${left - segmentsRect.left}px`;
+	toolsPanel.style.setProperty("--tools-anchor-x", `${anchorX}px`);
+}
+
+function openToolsPanel(): void {
+	if (!toolsPanel || !toolsButton) return;
+	cancelToolsClose();
+	if (isToolsPanelOpen()) return;
+	positionToolsPanel();
+	toolsPanel.classList.add("is-open");
+	toolsButton.setAttribute("aria-expanded", "true");
+}
+
+function closeToolsPanel(): void {
+	if (!toolsPanel || !toolsButton) return;
+	cancelToolsClose();
+	if (!isToolsPanelOpen()) return;
+	toolsPanel.classList.remove("is-open");
+	toolsButton.setAttribute("aria-expanded", "false");
+	highlightToolsRow(null);
+}
+
+// ===== 工具面板悬停高亮：箱体里只有一个药丸，靠 translateY 在行之间滑动 =====
+const toolsHighlight = document.querySelector<HTMLElement>(
+	"#nav-tools-panel .nav-tools-highlight",
+);
+const toolsRows = Array.from(
+	document.querySelectorAll<HTMLElement>(
+		"#nav-tools-panel [data-nav-tools-stop]",
+	),
+);
+// 展开错峰的行序号写在内联属性上：分隔符和高亮药丸也是箱体子元素，
+// 用 nth-child 数不出来
+toolsRows.forEach((row, index) => {
+	row.style.setProperty("--tools-row-index", String(index));
+});
+
+let toolsHighlightedRow: HTMLElement | null = null;
+
+function highlightToolsRow(row: HTMLElement | null): void {
+	if (!toolsHighlight) return;
+	toolsHighlightedRow = row;
+	if (!row) {
+		toolsHighlight.classList.remove("is-on");
+		return;
+	}
+	toolsHighlight.style.setProperty("--tools-hl-y", `${row.offsetTop}px`);
+	toolsHighlight.style.setProperty("--tools-hl-h", `${row.offsetHeight}px`);
+	toolsHighlight.classList.add("is-on");
+}
+
+const toolsListBox = document.querySelector<HTMLElement>(
+	"#nav-tools-panel .nav-tools-box",
+);
+
+if (toolsListBox) {
+	const listBox = toolsListBox;
+
+	function rowOf(target: EventTarget | null): HTMLElement | null {
+		if (!(target instanceof Element)) return null;
+		return target.closest<HTMLElement>("[data-nav-tools-stop]");
+	}
+
+	// 悬停即高亮，但不抢键盘焦点：pointerover 只改药丸位置
+	listBox.addEventListener("pointerover", (event) => {
+		if (event.pointerType === "touch") return;
+		const row = rowOf(event.target);
+		if (row === toolsHighlightedRow) return;
+		highlightToolsRow(row);
+	});
+	listBox.addEventListener("pointerleave", () => highlightToolsRow(null));
+	// 键盘路径：焦点落在哪一行，药丸就跟到哪一行（含三段滑块整行）
+	listBox.addEventListener("focusin", (event) => {
+		highlightToolsRow(rowOf(event.target));
+	});
+}
+
+if (toolsButton && toolsPanel) {
+	toolsButton.addEventListener("mouseenter", openToolsPanel);
+	toolsButton.addEventListener("mouseleave", scheduleToolsClose);
+	// 面板与按钮之间有过渡区，进入面板时取消收起计时
+	toolsPanel.addEventListener("mouseenter", () => {
+		toolsPointerInside = true;
+		cancelToolsClose();
+	});
+	toolsPanel.addEventListener("mouseleave", (event) => {
+		const rect = toolsPanel.getBoundingClientRect();
+		const stillInside =
+			event.clientX >= rect.left &&
+			event.clientX <= rect.right &&
+			event.clientY >= rect.top &&
+			event.clientY <= rect.bottom;
+		// 主题切换的 View Transition 会把指针命中转交给快照层，
+		// 指针没离开箱体也会补发 mouseleave；按坐标确认后再收起
+		if (
+			stillInside &&
+			document.documentElement.classList.contains("is-theme-transitioning")
+		) {
+			return;
+		}
+		toolsPointerInside = false;
+		scheduleToolsClose();
+	});
+	// 键盘路径：聚焦展开，焦点离开按钮与面板后延迟收起。
+	// 主题切换走视图过渡，期间可能把焦点甩回 body 冒出 focusout，
+	// 指针还停在面板里时不据此收起——移出面板由 mouseleave 负责
+	toolsButton.addEventListener("focusin", openToolsPanel);
+	toolsButton.addEventListener("focusout", (event) => {
+		const next = event.relatedTarget;
+		if (next instanceof Node && toolsPanel.contains(next)) return;
+		if (toolsPointerInside) return;
+		scheduleToolsClose();
+	});
+	toolsPanel.addEventListener("focusout", (event) => {
+		const next = event.relatedTarget;
+		if (
+			next instanceof Node &&
+			(toolsPanel.contains(next) || toolsButton.contains(next))
+		) {
+			return;
+		}
+		if (toolsPointerInside) return;
+		scheduleToolsClose();
+	});
+	// 点击开合兜底（触屏 / 键盘 Enter）
+	toolsButton.addEventListener("click", (event) => {
+		event.stopPropagation();
+		if (isToolsPanelOpen()) closeToolsPanel();
+		else openToolsPanel();
+	});
+	// 行点击的收合规则：主题三段滑块保持展开（选完要看滑块反馈），
+	// 其余行（搜索 / 公告）点完即收起
+	toolsPanel.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		if (target.closest('[data-nav-tools-stop="group"]')) return;
+		if (target.closest("[data-nav-tools-stop]")) closeToolsPanel();
+	});
+	// 收缩小球随滚动位移，面板锚点会失效，滚动即收起
+	window.addEventListener(
+		"scroll",
+		() => {
+			// 主题三段滑块选完要留在面板里看滑块反馈：切换时代码主题属性跟着变，
+			// 页面高度抖动会冒出一次 scroll，此时锚点其实没动
+			if (toolsPointerInside) return;
+			if (isToolsPanelOpen()) closeToolsPanel();
+		},
+		{ passive: true },
+	);
+	window.addEventListener("resize", () => {
+		if (!isToolsPanelOpen()) return;
+		// 连续 resize 合并到一帧内只量测一次
+		if (toolsRepositionFrame !== 0) return;
+		toolsRepositionFrame = window.requestAnimationFrame(() => {
+			toolsRepositionFrame = 0;
+			positionToolsPanel();
+		});
+	}, { passive: true });
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Node)) return;
+		if (toolsButton.contains(target) || toolsPanel.contains(target)) return;
+		if (isToolsPanelOpen()) closeToolsPanel();
+	});
+}
+
+// 面板主题三段滑块：与悬浮坞同一套 setTheme + theme-change 同步逻辑
+const toolsSegments = document.querySelector<HTMLElement>(
+	"#nav-tools-panel .nav-tools-segments",
+);
+const toolsThemeButtons = Array.from(
+	document.querySelectorAll<HTMLElement>("[data-nav-tools-theme]"),
+);
+
+if (toolsSegments && toolsThemeButtons.length > 0) {
+	const segments = toolsSegments;
+	const themeButtons = toolsThemeButtons;
+
+	function syncToolsThemeSegments(): void {
+		const current = getStoredTheme();
+		const at = themeButtons.findIndex(
+			(button) => button.dataset.navToolsTheme === current,
+		);
+		themeButtons.forEach((button, index) => {
+			button.setAttribute("aria-checked", String(index === at));
+		});
+		// 滑块位移只改一个自定义属性，实际移动交给 transform
+		segments.style.setProperty("--nav-tools-seg-index", String(Math.max(0, at)));
+	}
+
+	segments.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const button = target.closest<HTMLElement>("[data-nav-tools-theme]");
+		const value = button?.dataset.navToolsTheme;
+		if (
+			value !== LIGHT_MODE &&
+			value !== DARK_MODE &&
+			value !== SYSTEM_MODE
+		) {
+			return;
+		}
+		event.stopPropagation();
+		setTheme(value);
+		// setTheme 只在外观真的改变时才动 DOM，且 theme-change 只由系统偏好触发：
+		// 从 system 点到与当前外观一致的一格时两者都不会回调，滑块必须自己同步
+		syncToolsThemeSegments();
+	});
+
+	syncToolsThemeSegments();
+	window.addEventListener("theme-change", syncToolsThemeSegments);
+}
+
+// 搜索行的快捷键提示：修饰键按平台显示 ⌘ / Ctrl，与 SearchModal 的绑定一致
+const toolsSearchModifier = document.querySelector<HTMLElement>(
+	"[data-nav-tools-modifier]",
+);
+if (
+	toolsSearchModifier &&
+	/Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
+) {
+	toolsSearchModifier.textContent = "⌘";
+}
+
+// ===== 公告弹窗：原生 <dialog>，与站点协议弹窗同一套开关写法 =====
+const announcementModal = document.getElementById(
+	"nav-announcement-modal",
+) as HTMLDialogElement | null;
+const announcementTrigger = document.getElementById("nav-tools-announcement");
+
+function isAnnouncementModalOpen(): boolean {
+	return announcementModal?.open ?? false;
+}
+
+function openAnnouncementModal(): void {
+	if (!announcementModal || isAnnouncementModalOpen()) return;
+	closeToolsPanel();
+	announcementModal.showModal();
+	// 锁背景滚动，公告列表自身仍可滚动（showModal 只 inert，不锁滚动）
+	document.body.style.overflow = "hidden";
+}
+
+function closeAnnouncementModal(restoreFocus: boolean): void {
+	if (!announcementModal || !isAnnouncementModalOpen()) return;
+	announcementModal.close();
+	document.body.style.overflow = "";
+	// 触发器在工具面板里，面板此刻已收起；close() 的自动回焦可能落到隐藏节点上，
+	// 所以沿用原先的显式回焦
+	if (restoreFocus) announcementTrigger?.focus();
+}
+
+announcementTrigger?.addEventListener("click", (event) => {
+	event.stopPropagation();
+	openAnnouncementModal();
+});
+
+// 遮罩、关闭按钮与底部确认按钮共用 data-nav-announcement-close 委托。
+// 判 target 用 Element 而不是 HTMLElement —— 关闭按钮里包着 svg，点中图形时
+// target 是 SVGElement，用 HTMLElement 过滤会把它整个漏掉，按钮就点了没反应
+announcementModal?.addEventListener("click", (event) => {
+	const target = event.target;
+	if (
+		target instanceof Element &&
+		target.closest("[data-nav-announcement-close]")
+	) {
+		closeAnnouncementModal(false);
+	}
+});
+
+// 兜底：任何路径关掉弹窗都还原背景滚动（含浏览器自行处理的 Esc）
+announcementModal?.addEventListener("close", () => {
+	document.body.style.overflow = "";
+});
+
+announcementModal?.addEventListener("cancel", (event) => {
+	event.preventDefault();
+	closeAnnouncementModal(true);
+});
+
+// Escape：公告弹窗优先，其次工具面板；收起后焦点还给触发器
+document.addEventListener("keydown", (event) => {
+	if (event.key !== "Escape") return;
+	if (isAnnouncementModalOpen()) {
+		event.preventDefault();
+		closeAnnouncementModal(true);
+		return;
+	}
+	if (isToolsPanelOpen()) {
+		event.preventDefault();
+		closeToolsPanel();
+		toolsButton?.focus();
+	}
+});
+
+// 导航后收起面板与弹窗（公告卡片里的站内链接会触发 Swup 导航）
+onNavigation(() => {
+	closeToolsPanel();
+	closeAnnouncementModal(false);
+});
+
+// Navbar search / tools-panel search button → open search modal
+// 使用事件委托绑定在 #navbar 上，Swup 导航后无需重新绑定；
+// 移动端搜索按钮与工具面板里的搜索共用 [data-nav-search-trigger]
 document.getElementById("navbar")?.addEventListener("click", (e) => {
-	const btn = (e.target as HTMLElement)?.closest?.("#nav-search-btn");
+	const btn = (e.target as HTMLElement)?.closest?.("[data-nav-search-trigger]");
 	if (!btn) return;
 	e.stopPropagation();
+	closeToolsPanel();
 	requestSearchModalToggle();
 });
 </script>

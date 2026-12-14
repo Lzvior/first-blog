@@ -1,65 +1,94 @@
 ---
+import HeroMosaicLine from "@components/layout/HeroMosaicLine.astro";
 import type { HeroMosaicConfig } from "@/types/config";
 import { createHeroTileLayout } from "@/utils/home-hero-motion";
 
 interface Props {
-	desktopImage: string;
-	mobileImage: string;
-	config: HeroMosaicConfig;
+	image: string;
+	config: Pick<HeroMosaicConfig, "rows" | "columns" | "seed">;
+	/** 画幅中间那句说明，压在散片层里参与前后叠压 */
+	line: string;
+	/** 主图右上角作者标牌，空串不渲染 */
+	mainAuthor?: string;
+	/** 落位后从下方滑入、叠在照片下缘的第二张图 */
+	overlay?: { image: string; author?: string };
 }
 
-const { desktopImage, mobileImage, config } = Astro.props;
+const { image, config, line, mainAuthor, overlay } = Astro.props;
 const tiles = createHeroTileLayout(config);
-const mosaicStyle = [
-	`--home-hero-mosaic-image: url("${desktopImage}")`,
-	`--home-hero-mosaic-image-mobile: url("${mobileImage}")`,
-	`--home-hero-mosaic-columns: ${config.columns}`,
-	`--home-hero-mosaic-rows: ${config.rows}`,
-].join(";");
 ---
 
-<div class="home-hero__visual" style={mosaicStyle} aria-hidden="true">
-	<picture class="home-hero__backdrop" data-hero-backdrop>
-		<source media="(max-width: 768px)" srcset={mobileImage} />
-		<img
-			class="home-hero__backdrop-image"
-			src={desktopImage}
-			alt=""
-			width="3000"
-			height="1500"
-			loading="eager"
-			fetchpriority="high"
-			decoding="async"
-		/>
-	</picture>
-
+<div class="home-hero__visual" aria-hidden="true">
+	<span class="home-hero__mosaic-target" data-hero-mosaic-target></span>
 	<div class="home-hero__mosaic-frame" data-hero-mosaic>
-		<div class="home-hero__mosaic-grid">
+		<div class="home-hero__mosaic-grid" data-hero-mosaic-grid>
+			{/* 先于碎片入 DOM：同 z 序时碎片压在上面，与卡背的分层判断一致 */}
+			<HeroMosaicLine line={line} marker />
 			{tiles.map((tile) => (
 				<span
-					class:list={[
-						"home-hero__mosaic-tile",
-						{ "is-idle-visible": tile.initiallyVisible },
-					]}
+					class="home-hero__mosaic-tile"
 					data-hero-tile
-					data-row={tile.row}
-					data-column={tile.column}
 					data-order={tile.order}
-					data-offset-x={tile.offsetX}
-					data-offset-y={tile.offsetY}
-					data-rotation={tile.rotation}
-					data-scale={tile.scale}
-					data-blur={tile.blur}
-					data-idle-visible={String(tile.initiallyVisible)}
-					style={`left: ${(tile.column / config.columns) * 100}%; top: ${(tile.row / config.rows) * 100}%; width: ${100 / config.columns}%; height: ${100 / config.rows}%; z-index: ${config.idleVisible - tile.idleDepth}; --home-hero-tile-column: ${tile.column}; --home-hero-tile-row: ${tile.row}; --home-hero-tile-bg-x: ${(tile.column / Math.max(1, config.columns - 1)) * 100}%; --home-hero-tile-bg-y: ${(tile.row / Math.max(1, config.rows - 1)) * 100}%; --home-hero-tile-x: ${tile.offsetX}%; --home-hero-tile-y: ${tile.offsetY}%; --home-hero-tile-rotation: ${tile.rotation}deg; --home-hero-tile-scale: ${tile.scale}; --home-hero-tile-blur: ${tile.blur}px;`}
+					data-scatter-x={tile.scatterX}
+					data-scatter-y={tile.scatterY}
+					data-scatter-scale={tile.scatterScale}
+					data-scatter-rotation={tile.scatterRotation}
+					data-scatter-blur={tile.scatterBlur}
+					data-scatter-opacity={tile.scatterOpacity}
+					data-scatter-brightness={tile.scatterBrightness}
+					data-z={tile.zIndex}
+					style={`left: ${(tile.column / config.columns) * 100}%; top: ${(tile.row / config.rows) * 100}%; width: ${100 / config.columns}%; height: ${100 / config.rows}%; z-index: ${tile.zIndex}; --home-hero-tile-bg-x: ${(tile.column / Math.max(1, config.columns - 1)) * 100}%; --home-hero-tile-bg-y: ${(tile.row / Math.max(1, config.rows - 1)) * 100}%;`}
 				>
 					<span class="home-hero__mosaic-tile-image"></span>
 				</span>
 			))}
 		</div>
-		<picture class="home-hero__mosaic-complete" data-hero-mosaic-complete>
-			<source media="(max-width: 768px)" srcset={mobileImage} />
-			<img src={desktopImage} alt="" width="3000" height="1500" decoding="async" />
-		</picture>
+		<div class="home-hero__mosaic-complete" data-hero-mosaic-complete>
+			{/* 宽高取 home.avif 的当前像素尺寸：既让首屏图片提前占好比例，
+			    也避免浏览器把 LCP 图当成无尺寸资源。换图时同步这两个值 */}
+			<img
+				src={image}
+				alt=""
+				width="2880"
+				height="1616"
+				loading="eager"
+				fetchpriority="high"
+				decoding="async"
+			/>
+		</div>
+		<!-- 照片描边：8 条从四角出发到边中点的笔画，d 由控制器按实测尺寸写入，
+		     减弱动效下没有 d、不渲染，边框回退为整图 box-shadow。
+		     pathLength 取 1000 而非 1：GSAP 会把 px 单位的补间值四舍五入到整数，
+		     归一成 1 时 dashoffset 只剩 1/0 两档，蔓延会变成跳变 -->
+		<svg class="home-hero__photo-frame" data-hero-photo-frame aria-hidden="true">
+			{Array.from({ length: 8 }, () => <path pathLength="1000" />)}
+		</svg>
+		{
+			mainAuthor && (
+				<span class="home-hero__photo-author" data-hero-photo-author>
+					{mainAuthor}
+				</span>
+			)
+		}
+		{
+			overlay?.image && (
+				<div class="home-hero__photo-overlay" data-hero-photo-overlay>
+					{/* 尺寸对应 home2.avif 的当前像素尺寸，换图时同步 */}
+					<img
+						class="home-hero__photo-overlay-image"
+						src={overlay.image}
+						alt=""
+						aria-hidden="true"
+						width="3200"
+						height="1796"
+						loading="lazy"
+						decoding="async"
+					/>
+					{overlay.author && (
+						<span class="home-hero__photo-author">{overlay.author}</span>
+					)}
+				</div>
+			)
+		}
 	</div>
 </div>

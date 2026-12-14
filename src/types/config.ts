@@ -11,6 +11,12 @@ export type SiteConfig = {
 	description?: string; // 网站描述，用于生成 <meta name="description">
 	keywords?: string[]; // 站点关键词，用于生成 <meta name="keywords">
 
+	// 头像配置：owner=站长，bot=AI bot；支持 public 绝对路径与远程 URL
+	avatar: {
+		owner: string;
+		bot: string;
+	};
+
 	lang: "en" | "zh_CN" | "zh_TW" | "ja" | "ru";
 
 	themeColor: {
@@ -45,12 +51,9 @@ export type SiteConfig = {
 	generateOgImages: boolean;
 	defaultOgImage: string;
 
-	// 页面加载动画配置
+	// 页面加载动效配置
 	pageLoader: {
-		enabled: boolean; // 是否启用首页全屏加载动效
-		image: string; // 加载动画图路径（public 目录）
-		width?: number; // 图片宽度（避免布局偏移）
-		height?: number; // 图片高度（避免布局偏移）
+		enabled: boolean; // 是否启用首页全屏加载动效（仅桌面端）
 	};
 
 	favicon: Array<{
@@ -81,19 +84,10 @@ export type SiteConfig = {
 		guestbook: boolean; // 留言板页面开关
 		gallery: boolean; // 相册页面开关
 		collections: boolean; // 收藏API页面开关
-		music: boolean; // 音乐可视化页面开关
 		postList: boolean; // 文档页面开关（/list/ 文章列表）
 		archive: boolean; // 归档页面开关
 		about: boolean; // 关于页面开关
 		categories: boolean; // 图谱页面开关（/categories/，导航栏显示为「图谱」）
-		writing: boolean; // 后台入口开关（/writing/ 保留兼容跳转；桌面工具栏与移动底栏的「后台管理」入口跟随此开关）
-		dynamic: boolean;
-		calendar: boolean;
-		places: boolean;
-		routines: boolean;
-		books: boolean;
-		pengyou: boolean;
-		timeline: boolean;
 	};
 
 	// 分页配置
@@ -203,14 +197,11 @@ export enum LinkPreset {
 	Categories = 10,
 	Tags = 11,
 	PostList = 12,
-	Feibichi = 13,
 	ContactMe = 14,
 	QQGroup = 15,
 	NavPosts = 16,
 	NavMy = 17,
-	Music = 18,
 	NavLinks = 19,
-	Writing = 20,
 }
 
 export type NavBarLink = {
@@ -223,209 +214,204 @@ export type NavBarLink = {
 	children?: (NavBarLink | LinkPreset)[]; // 支持子菜单，可以是NavBarLink或LinkPreset
 };
 
+export type PersonalSite = {
+	name: string; // 站点名称
+	url: string; // 站点地址（外链原样使用，不走 url()）
+	icon?: string; // 站点图标 URL，缺位或加载失败时回退站点名首字符
+};
+
 export type NavBarConfig = {
 	links: (NavBarLink | LinkPreset)[];
+	// Logo 资料卡底部站点面板里展开的站点列表
+	personalSites: PersonalSite[];
 };
 
 export type HomeBlindsSceneItem = {
-	/** 左侧竖排题名的英文标识 */
-	eyebrow: string;
+	/** 明信片左下角的标题，显示在完整日期上方 */
 	title: string;
 	/** 明信片底部的介绍文案 */
 	description: string;
 	image: string;
 	alt: string;
-	/** 明信片右下角的落款日期，如 "2026 / 03 / 14"；留空则不渲染 */
+	/** 标题下方的完整日期，如 "2026 / 03 / 14"；留空则只显示标题 */
 	date?: string;
 };
 
+/** 第一幕两侧时间轴的一条记录：标签 + 年份，按顺序在左右边缘轮询显示 */
+export type HomeBlindsTimelineItem = {
+	/** 标签（项目名 / 阶段名） */
+	label: string;
+	/** 年份，原样显示，可自行带 @ 前缀 */
+	year: string;
+};
+
+/** 左右两侧各显示一段文字，例如「以 / 及」「AI / 绘图」 */
+export type HomeBlindsSideText = {
+	left: string;
+	right: string;
+};
+
+/** 单个技术栈的图标与胶囊主色 */
+export type HomeBlindsSkill = {
+	icon: string;
+	color: string;
+};
+
+/** 图片附近的批注气泡位置与文案 */
+export type HomeBlindsAsideItem = {
+	text: string;
+	side: "top-left" | "bottom-left" | "right";
+};
+
 /**
- * 揭示层（blinds 第一层）的入场标题。
- * 节奏：整条长条横移 → 内缘往两侧退开露出「背面」的标题 →
- * 侧边竖线与中缝横线跟随滑动后固定 → 长条往两侧缩放消失、中央虚线圆转 90° →
- * 标题上移，第二层祝福语逐字翻入并循环。
+ * 第一幕技术陈述：一段介绍个人技术站的正文。
+ * 用 `{JAVA}` 这样的花括号标记高亮词，标记内文字会以主题色显示；
+ * 正文中的普通词随滚动逐个消失，剩下的技术栈词再飞向中央列表。
  */
-export type HomeBlindsHeadlineConfig = {
-	/** 标题文案，单行显示（参考版式为 4 字） */
-	title: string;
-	/** 标题上移后循环播放的祝福语，每条单行显示（参考版式为 5 字） */
-	messages: string[];
-	/** 长条揭示到虚线圆就位的入场总时长（秒），默认 0.5 */
-	enterDuration?: number;
-	/** 单条祝福语的停留时长（秒），默认 2.6 */
-	messageHold?: number;
-	/** 祝福语换一条的总时长（秒，含逐字延迟的尾巴），默认 0.75 */
-	messageFlipDuration?: number;
+export type HomeBlindsIntroConfig = {
+	/** 陈述正文。`{...}` 内为高亮技术栈，同时作为中央列表的条目 */
+	text: string;
+	/** 技术栈图标与胶囊主色，键名与正文高亮词一致 */
+	skills: Record<string, HomeBlindsSkill>;
+	/** 图片垂直展开时左上角的「以」和右下角的「及」 */
+	also: HomeBlindsSideText;
+	/** 图片放大后贴着图片弹出的批注气泡，可配置三条 */
+	aside: HomeBlindsAsideItem[];
+};
+
+/**
+ * 留言墙的一条气泡：每轮不放回，weight 越大越优先出场，缺省为 1。
+ * 气泡只出文字，不带图。
+ */
+export type HomeBlindsBubbleMessage = {
+	/** 气泡文字 */
+	text: string;
+	weight?: number;
+};
+
+/** 一条跑马灯胶带：斜着横贯影像层，文字沿着胶带循环滚动 */
+export type HomeBlindsMarqueeTape = {
+	/** 胶带上循环滚动的文字（会重复铺满整条胶带） */
+	text: string;
+	/** 倾斜角度（度，正值顺时针） */
+	angle: number;
+	/** 纵向落位（占影像层高度的百分比，指胶带中心线） */
+	top: number;
+	/** 横向落位（占影像层宽度的百分比，指胶带中心点） */
+	centerX: number;
+	/** 胶带厚度（px），文字大小随之等比缩放 */
+	thickness: number;
+	/** 基础滚动速度（px/s），恒定匀速，横滑时叠加加速 */
+	speed: number;
+};
+
+/** 背景跑马灯配置：胶带条数可自由增减 */
+export type HomeBlindsMarqueeConfig = {
+	tapes: HomeBlindsMarqueeTape[];
 };
 
 export type HomeBlindsConfig = {
 	/** 是否启用桌面端首页双层影像交互 */
 	enabled: boolean;
 	reveal: {
-		/** 固定背景图（首屏揭示层与首幕画面共用） */
+		/** 背景图：第一幕从列表缝隙里展开的图片，也是首张明信片的照片 */
 		backgroundImage: string;
-		/** 透明前景图 */
-		foregroundImage: string;
-		foregroundAlt: string;
-		/** 前景图完全进入后的透明度，取值 0-1 */
-		foregroundOpacity: number;
-		/** 前景图跟随鼠标移动的最大像素距离 */
-		pointerTravel: number;
-		/** 长条横移揭示的入场标题与循环祝福语 */
-		headline: HomeBlindsHeadlineConfig;
+		/** 第一幕技术陈述 */
+		intro: HomeBlindsIntroConfig;
+		/** 第一幕两侧时间轴，与正文配置分开维护 */
+		timeline: HomeBlindsTimelineItem[];
 	};
 	scenes: {
 		/** 横向影像层固定滚动距离，越小则横移越快 */
 		scrollDistance: number;
-		/** 背景跑马灯图片，按顺序从左往右无缝循环；只放一张也能跑 */
-		cycleImages: string[];
-		/** 跑马灯走完一轮列表的时长（秒），越大越慢 */
-		cycleDuration: number;
-		/** 由上一层背景与透明前景图合成的首幕文案（序幕） */
+		/** 背景跑马灯胶带：三条斜带各自匀速跑，文字写在每条里 */
+		marquee: HomeBlindsMarqueeConfig;
+		/** 影像层身后留言墙的气泡文案，可自由增减条数 */
+		bubbleMessages: HomeBlindsBubbleMessage[];
+		/** 从评论区捞一条真实留言混进气泡池（目前只有 Waline 支持） */
+		commentBubble: {
+			/** 是否开启。评论系统没开、或开的不是 Waline 时一次请求都不会发 */
+			enabled: boolean;
+			/** 捞回来的那条的权重，与写死的那些一起参与加权随机 */
+			weight: number;
+		};
+		/** 由揭示层背景合成的首幕文案（序幕） */
 		composite: Omit<HomeBlindsSceneItem, "image" | "alt"> & { alt: string };
 		/** 后续画面，运行时最多读取前 4 张 */
 		items: HomeBlindsSceneItem[];
-		/** 立牌素材，支持图片或透明 WebM */
+		/** 底部图片列表：限制单张尺寸、底边对齐；每张独立往返与拖拽，显示全部图片 */
 		standImages: string[];
 	};
 };
 
-/** galgame 对话框：单句台词 */
-export type HeroDialogueLine = {
-	/** 说话者：host=站长 / visitor=访客(你)，默认 host。左上角名牌随之切换 */
-	speaker?: "host" | "visitor";
-	/** 台词文本（逐字打字机播放） */
-	text: string;
-};
-
-/** galgame 对话框：话题（点击进入其逐句台词） */
-export type HeroDialogueTopic = {
-	/** 话题菜单标题，如「关于我」 */
-	title: string;
-	/** 该话题的逐句台词 */
-	lines: HeroDialogueLine[];
-};
-
-/** 首页 Hero galgame 对话框配置（写死暗黑主题，config 驱动内容） */
+/** 首页左下角角色的想法气泡：点击角色逐句弹出，末句后从头循环 */
 export type HeroDialogueConfig = {
-	/** 是否启用对话框；关闭则 Hero 不渲染对话框 */
+	/** 是否启用；关闭则不渲染角色与气泡 */
 	enabled?: boolean;
-	/** 说话者名称 */
-	speakers?: {
-		host?: string; // 站长名，如「哈基墩」
-		visitor?: string; // 访客名，如「访客」
-	};
-	/** 默认展示的简介台词，逐句播放；末句后可打开话题菜单 */
-	intro: HeroDialogueLine[];
-	/** 话题列表；点击某话题进入其逐句台词，末句后返回菜单 */
-	topics: HeroDialogueTopic[];
-	/** 话题菜单提示语，默认「想聊点什么？」 */
-	menuTitle?: string;
-	/** 打字机速度（毫秒/字），默认 45 */
-	typingSpeed?: number;
-	/** 自动播放时每句停留时间（毫秒），默认 1600 */
-	autoDelay?: number;
-};
-
-export type HeroMosaicInitialTile = {
-	/** 碎片中心点在马赛克画布中的横向比例（0–1）。 */
-	x: number;
-	/** 碎片中心点在马赛克画布中的纵向比例（0–1）。 */
-	y: number;
-	/** 碎片宽度占马赛克画布的比例（0–1）。 */
-	width: number;
-	/** 碎片高度占马赛克画布的比例（0–1）。 */
-	height: number;
-	/** 初始旋转角度。 */
-	rotation?: number;
-	/** 初始模糊半径。 */
-	blur?: number;
+	/** 气泡台词，按顺序弹出 */
+	lines: string[];
 };
 
 export type HeroMosaicConfig = {
 	rows: number;
 	columns: number;
-	idleVisible: number;
-	idleInterval: number;
 	seed: number;
 	scrub: number;
 	desktopScrollDistance: number;
-	mobileScrollDistance: number;
 	/** 对话框完成后保留的固定滚动距离。 */
 	desktopDialogueTailDistance: number;
-	mobileDialogueTailDistance: number;
 	desktopMinViewports: number;
-	mobileMinViewports: number;
-	/** 仅用于首屏静止状态的碎片布局，后续轮换仍使用随机参数。 */
-	initialLayout?: HeroMosaicInitialTile[];
 	/** 第二层全部出现后继续固定 Hero 的时间线长度，用于交互驻留。 */
 	interactionHold: number;
-};
-
-export type HeroContactConfig = {
-	platform: string;
-	handle: string;
-	href?: string;
 };
 
 export type HeroStickerConfig = {
 	image: string;
 	alt: string;
-	eye: {
-		xPercent: number;
-		yPercent: number;
-		travelXPercent: number;
-		travelYPercent: number;
-	};
-	rightEye: {
-		xPercent: number;
-		yPercent: number;
-	};
-	mouth: {
-		xPercent: number;
-		yPercent: number;
-		widthPercent: number;
-		heightPercent: number;
-		rotation: number;
-		travelScale: number;
+	/** 按下与松开的音效，留空则不出声 */
+	sounds: {
+		press: string;
+		loosen: string;
 	};
 };
 
 export type HomeConfig = {
-	avatar?: string;
+	/** 资料卡横幅图；留空则用站长头像模糊放大兜底。支持 public 绝对路径与远程 URL */
+	avatarBanner?: string;
 	name: string;
 	displayName?: string; // 首页展示名字（如 MmMing）
 	occupation?: string; // 职业/身份标签（如 后端开发 / 技术博主）
 	bio?: string | string[];
 	hero: {
-		backgroundImage: string;
 		mosaic: HeroMosaicConfig;
-		contact?: HeroContactConfig;
+		/** 第二屏「订阅与联系」的缩略态平台名，对应 links 中的 name。 */
+		contact?: { platform: string };
 		sticker: HeroStickerConfig;
-		/** galgame 对话框（写死暗黑主题）。配置后替代底部简介气泡 */
-		dialogue?: HeroDialogueConfig;
-		/** 背景星光：固定星点 + 1.8–4 秒错开明暗闪动；≤768px 的独立移动首页不创建粒子层。 */
-		stars?: {
-			enabled?: boolean;
-			/** 星点密度，0–1，默认 0.6（克制） */
-			intensity?: number;
-			/** 主星点颜色（十六进制如 "#ffffff" 或 "r,g,b"）。留空则随主题自动取色（暗→白/亮→深灰） */
-			color?: string;
+		/** 拼合完成后的照片态：居中微倾后左移，右侧介绍卡片 + 下方滑入叠加图 */
+		photo: {
+			/** 拼合照片态的主图；author 为右上角作者标牌，留空不显示 */
+			main: { image: string; author?: string };
+			/** 落位后从下方滑入、叠在照片下缘的第二张图；image 留空不显示 */
+			overlay?: { image: string; author?: string };
+			intro?: {
+				/** 站点方向 */
+				direction: string;
+				/** 个人爱好 */
+				hobby: string;
+				/** 站点 bio */
+				bio: string;
+			};
 		};
-		/**
-		 * @deprecated 旧的玻璃雨珠配置，已由 stars 取代。
-		 * 仅在 stars 缺字段时逐项兜底，新配置请使用 hero.stars。
-		 */
+		/** 左下角角色的想法气泡 */
+		dialogue?: HeroDialogueConfig;
+		/** 桌面照片态的玻璃雨珠与水花。 */
 		rain?: {
 			enabled?: boolean;
+			/** 雨量强度，0–1，默认 0.6（克制） */
 			intensity?: number;
+			/** 雨珠颜色（十六进制如 "#ffffff" 或 "r,g,b"）。留空则随主题自动取色（暗→白/亮→深灰） */
 			color?: string;
 		};
-	};
-	dataLayer: {
-		visitImage: string;
-		archiveImage: string;
-		contactImage: string;
 	};
 	/** 桌面端首页揭示层与横向明信片层 */
 	homeBlinds: HomeBlindsConfig;
@@ -433,7 +419,8 @@ export type HomeConfig = {
 		name: string;
 		url: string;
 		icon: string;
-		showName?: boolean;
+		/** 品牌色，用于首页「订阅与联系」的图标染色；留空则回退到主题强调色 */
+		color?: string;
 	}[];
 };
 
@@ -504,25 +491,7 @@ export type LIGHT_DARK_MODE =
 	| typeof DARK_MODE
 	| typeof SYSTEM_MODE;
 
-export type BlogPostData = {
-	body: string;
-	title: string;
-	published: Date;
-	description: string;
-	tags: string[];
-	draft?: boolean;
-	image?: string;
-	category?: string;
-	pinned?: boolean;
-	prevTitle?: string;
-	prevSlug?: string;
-	nextTitle?: string;
-	nextSlug?: string;
-};
-
 export type ExpressiveCodeConfig = {
-	/** @deprecated 使用 darkTheme 和 lightTheme 代替 */
-	theme?: string;
 	/** 暗色主题名称（用于暗色模式） */
 	darkTheme: string;
 	/** 亮色主题名称（用于亮色模式） */
@@ -568,15 +537,11 @@ export type AnnouncementItem = {
 	time: string; // 发布时间，如 "2025-06-10"
 	link?: string; // 可选跳转链接
 	sort: number; // 排序权重，越大越靠前
-	enabled?: boolean; // 未填写时启用；停用后从所有公告位置隐藏
 };
 
 export type AnnouncementConfig = {
-	// enable属性已移除，现在通过sidebarLayoutConfig统一控制
 	title?: string; // 公告栏标题
 	items: AnnouncementItem[]; // 公告列表
-	icon?: string; // 公告栏图标
-	closable?: boolean; // 是否可关闭
 };
 
 export type GuestbookAnnouncementItem = {
@@ -653,33 +618,6 @@ export type CoverImageConfig = {
 		fallback?: string; // API失败时的回退图片路径（相对于src目录或以/开头的public目录路径）
 		showLoading?: boolean; // 是否显示加载动画
 	};
-};
-
-export type SakuraConfig = {
-	enable: boolean; // 是否启用樱花特效
-	sakuraNum: number; // 樱花数量，默认21
-	limitTimes: number; // 樱花越界限制次数，-1为无限循环
-	size: {
-		min: number; // 樱花最小尺寸倍数
-		max: number; // 樱花最大尺寸倍数
-	};
-	opacity: {
-		min: number; // 樱花最小不透明度
-		max: number; // 樱花最大不透明度
-	};
-	speed: {
-		horizontal: {
-			min: number; // 水平移动速度最小值
-			max: number; // 水平移动速度最大值
-		};
-		vertical: {
-			min: number; // 垂直移动速度最小值
-			max: number; // 垂直移动速度最大值
-		};
-		rotation: number; // 旋转速度
-		fadeSpeed: number; // 消失速度，不应大于最小不透明度
-	};
-	zIndex: number; // 层级，确保樱花在合适的层级显示
 };
 
 // Spine 看板娘配置
@@ -775,8 +713,6 @@ export type FriendLink = {
 	imgurl: string; // 头像图片URL
 	desc: string; // 友链描述
 	siteurl: string; // 友链地址
-	linkpage?: string; // 对方友链页地址，用于可选反链检测
-	image?: string; // 封面图片URL（可选，不填则卡片显示无图形态）
 	tags?: string[]; // 标签数组
 	weight: number; // 权重，数字越大排序越靠前
 	enabled: boolean; // 是否启用
@@ -796,7 +732,7 @@ export type FriendNote = {
 };
 
 export type FriendChatMessage = {
-	role: "cat" | "owner"; // cat=喵墩（左侧，作者头像），owner=站长（右侧，文字头像）
+	role: "cat" | "owner"; // cat=喵墩（左侧，AI bot 头像），owner=站长（右侧，站长头像）
 	name: string; // 气泡署名
 	text: string; // 气泡文字，打字机逐字显示
 };
@@ -822,9 +758,6 @@ export type MusicPlayerConfig = {
 
 	// 播放模式：'list'=列表循环, 'one'=单曲循环, 'random'=随机播放
 	playMode?: "list" | "one" | "random";
-
-	// 是否显示歌词
-	showLyrics?: boolean;
 
 	// 是否在导航栏显示音乐播放器
 	showInNavbar?: boolean;
@@ -860,54 +793,6 @@ export type MusicPlayerConfig = {
 			lrc?: string; // 歌词内容，支持 LRC 格式
 		}>;
 	};
-
-	visualizer?: MusicVisualizerConfig;
-};
-
-export type MusicVisualizerThemeConfig = {
-	base1: string;
-	base2: string;
-	coolCore: string;
-	coolEdge: string;
-	warmCore: string;
-	warmEdge: string;
-	rippleColor: string;
-	/** 冷色波纹锚点（安静/低频时）。缺省回退到 rippleColor */
-	rippleCool?: string;
-	/** 暖色波纹锚点（明亮/高频时）。缺省回退到 warmEdge */
-	rippleWarm?: string;
-	fogColor: string;
-	glowIntensity: number;
-};
-
-export type MusicVisualizerHeightConfig = {
-	idle: number;
-	subBass: number;
-	bass: number;
-	lowMid: number;
-	mid: number;
-	highMid: number;
-	energy: number;
-	ripple: number;
-	rippleAccent: number;
-};
-
-export type MusicVisualizerConfig = {
-	background?: {
-		dark: string;
-		light: string;
-	};
-	camera?: {
-		position?: {
-			x: number;
-			y: number;
-			z: number;
-		};
-	};
-	autoRotate?: boolean;
-	autoRotateSpeed?: number;
-	height?: MusicVisualizerHeightConfig;
-	theme?: MusicVisualizerThemeConfig;
 };
 
 // 赞助方式类型
@@ -923,9 +808,9 @@ export type SponsorMethod = {
 // 赞助者列表项
 export type SponsorItem = {
 	name: string; // 赞助者名称，如果想显示匿名，可以直接设置为"匿名"或使用 i18n
-	amount?: string; // 赞助金额（可选）
+	amount?: string; // 赞助金额（可选），用于计算卡片进度条填充比例
 	date?: string; // 赞助日期（可选，ISO 格式）
-	avatar?: string; // 头像图片URL或路径（可选）
+	method?: string; // 支付渠道名称（可选），如 "WeChat"、"Alipay"
 };
 
 // 赞助配置
@@ -937,9 +822,6 @@ export type SponsorConfig = {
 	sponsors?: SponsorItem[]; // 赞助者列表（可选）
 	showSponsorsList?: boolean; // 是否显示赞助者列表，默认 true
 };
-
-// 响应式图像布局类型
-export type ResponsiveImageLayout = "constrained" | "full-width" | "none";
 
 // 图像格式类型
 export type ImageFormat = "avif" | "webp" | "png" | "jpg" | "jpeg" | "gif";
@@ -992,83 +874,4 @@ export type SolarOrLunarDate = {
 	type: "solar" | "lunar";
 	month: number; // 1-12
 	day: number; // 1-31，农历下范围根据月不同
-};
-
-// 节日项（按年重复，公历或农历）
-export type HolidayItem = {
-	name: string; // 节日名称
-	date: SolarOrLunarDate; // 公历或农历日期
-	icon?: string; // 可选图标（iconify 名）
-	note?: string; // 备注
-};
-
-// 生日 / 纪念日项（按年重复，公历或农历）
-export type BirthdayItem = {
-	name: string; // 人物名或事件名
-	date: SolarOrLunarDate;
-	icon?: string;
-	note?: string;
-};
-
-// 日历小组件配置
-export type CalendarConfig = {
-	// 节日 API（构建时拉取，失败回退仅用 builtinHolidays）
-	holidayApi: {
-		enable: boolean; // 是否启用 API
-		url: string; // API 基础 URL，按年拼接
-		fallbackOnError: boolean; // 拉取失败是否回退
-		years: number[]; // 编译期拉取哪些年份
-	};
-
-	// 内置补充节日（如农历节、节气、个性化节日）
-	builtinHolidays: HolidayItem[];
-
-	// 生日 / 纪念日
-	birthdays: BirthdayItem[];
-};
-
-// ===== 侧边栏布局类型（自 d59725cb 恢复，广告系统未随恢复移除） =====
-export type WidgetComponentType =
-	| "profile"
-	| "announcement"
-	| "categories"
-	| "tags"
-	| "sidebarToc"
-	| "stats"
-	| "calendar"
-	| "music";
-
-export type WidgetComponentConfig = {
-	type: WidgetComponentType; // 组件类型
-	enable: boolean; // 是否启用该组件
-	position: "top" | "sticky"; // 组件位置：top=固定在顶部，sticky=粘性定位（可滚动）
-	showOnPostPage?: boolean; // 是否在文章详情页显示
-	showOnNonPostPage?: boolean; // 是否在非文章详情页显示
-	responsive?: {
-		hidden?: ("mobile" | "tablet" | "desktop")[]; // 在指定设备上隐藏
-		collapseThreshold?: number; // 折叠阈值
-	};
-	customProps?: Record<string, unknown>; // 自定义属性，用于扩展组件功能
-};
-
-export type MobileBottomComponentConfig = {
-	type: WidgetComponentType; // 组件类型
-	enable: boolean; // 是否启用该组件
-	showOnPostPage?: boolean; // 是否在文章详情页显示
-	showOnNonPostPage?: boolean; // 是否在非文章详情页显示
-	responsive?: {
-		hidden?: ("mobile" | "tablet" | "desktop")[]; // 在指定设备上隐藏
-		collapseThreshold?: number; // 折叠阈值
-	};
-	customProps?: Record<string, unknown>; // 自定义属性，用于扩展组件功能
-};
-
-export type SidebarLayoutConfig = {
-	enable: boolean; // 是否启用侧边栏
-	position: "left" | "right" | "both"; // 侧边栏位置：左侧、右侧或双侧
-	tabletSidebar?: "left" | "right"; // 平板端(769-1279px)显示哪侧侧边栏，仅position为both时生效，默认left
-	showBothSidebarsOnPostPage?: boolean; // 当position为left或right时，是否在文章详情页显示双侧边栏
-	leftComponents: WidgetComponentConfig[]; // 左侧边栏组件配置列表
-	rightComponents: WidgetComponentConfig[]; // 右侧边栏组件配置列表
-	mobileBottomComponents: MobileBottomComponentConfig[]; // 移动端底部组件配置列表（<768px显示）
 };

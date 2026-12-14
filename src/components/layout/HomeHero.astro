@@ -1,21 +1,43 @@
 ---
-import HeroContact from "@components/layout/HeroContact.astro";
-import HeroDialogue from "@components/layout/HeroDialogue.astro";
+import HeroCover from "@components/layout/HeroCover.astro";
 import HeroMosaic from "@components/layout/HeroMosaic.astro";
-import HeroQuickActions from "@components/layout/HeroQuickActions.astro";
+import HomeGuideFrame from "@components/layout/HomeGuideFrame.astro";
 import { homeConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
-import { resolveHeroStarsConfig } from "@/utils/home-hero-stars";
+import { createHeroPuzzleLayout } from "@/utils/home-hero-motion";
 
 const { hero } = homeConfig;
-const dialogueEnabled =
-	hero.dialogue?.enabled !== false && Boolean(hero.dialogue);
+const title = homeConfig.displayName || homeConfig.name;
+const occupation = homeConfig.occupation;
+// 卡面副标题用一句 bio（与移动端、页脚同源），没配 bio 时退回职业标签
+const bio = Array.isArray(homeConfig.bio)
+	? homeConfig.bio[0] || ""
+	: homeConfig.bio || "";
+const puzzle = createHeroPuzzleLayout();
+// 拼图中间那句说明：舞台与卡背印同一句，翻面与悬停翻牌都能看到
+const mosaicLine = i18n(I18nKey.homeMosaicLine);
+const { rows, columns, seed, ...mosaicMotion } = hero.mosaic;
+// 画幅拼图的取图变量提到整段 hero 上：舞台碎片和卡背印花共用同一套取图规则
+const mosaicStyle = [
+	`--home-hero-mosaic-image: url("${hero.photo.main.image}")`,
+	`--home-hero-mosaic-columns: ${columns}`,
+	`--home-hero-mosaic-rows: ${rows}`,
+].join(";");
 const runtimeConfig = {
-	mosaic: hero.mosaic,
-	// 以 hero.stars 为准，缺失字段逐项回落到旧的 hero.rain（新字段优先）
-	stars: resolveHeroStarsConfig({ stars: hero.stars, rain: hero.rain }),
+	mosaic: mosaicMotion,
+	rain: {
+		enabled: hero.rain?.enabled ?? true,
+		intensity: hero.rain?.intensity ?? 0.6,
+		color: hero.rain?.color ?? "",
+	},
 };
+
+// 照片左移后腾出的右侧列放介绍票签：方向 / 爱好 / bio 各一张
+const intro = hero.photo.intro;
+const introCards = intro
+	? [intro.direction, intro.hobby, intro.bio].filter((text) => text.length > 0)
+	: [];
 ---
 
 <section
@@ -23,60 +45,98 @@ const runtimeConfig = {
 	id="home-hero"
 	data-home-hero
 	data-hero-config={JSON.stringify(runtimeConfig)}
+	style={mosaicStyle}
 >
+	<svg
+		class="home-hero__puzzle"
+		viewBox={puzzle.viewBox}
+		preserveAspectRatio="xMidYMid slice"
+		aria-hidden="true"
+	>
+		<rect
+			class="home-hero__puzzle-bg"
+			width={puzzle.width}
+			height={puzzle.height}
+		/>
+		<!-- 缝线只画一次，封面卡背用 <use> 引用内层那份几何，图案才对得上。
+		     外面这层只用于第一形态整体隐藏：<use> 克隆的是内层，不会跟着一起变透明 -->
+		<g class="home-hero__puzzle-seams-stage">
+			<g id="home-hero-puzzle-seams">
+				{
+					puzzle.seams.map((d) => (
+						<path
+							class="home-hero__puzzle-seam"
+							d={d}
+							vector-effect="non-scaling-stroke"
+						/>
+					))
+				}
+			</g>
+		</g>
+	</svg>
+
+	<div class="home-hero__backdrop" aria-hidden="true"></div>
+
+	<HomeGuideFrame />
+
 	<HeroMosaic
-		desktopImage={hero.backgroundImage}
-		mobileImage={hero.backgroundImage}
-		config={hero.mosaic}
+		image={hero.photo.main.image}
+		config={{ rows, columns, seed }}
+		line={mosaicLine}
+		mainAuthor={hero.photo.main.author ?? ""}
+		overlay={hero.photo.overlay}
 	/>
 
-	<div class="home-hero__shade" aria-hidden="true"></div>
-
-	<header class="home-hero__identity" data-hero-title>
-		<svg class="home-hero__filter" aria-hidden="true" focusable="false">
-			<defs>
-				<filter
-					id="home-hero-gooey"
-					x="-20%"
-					y="-30%"
-					width="140%"
-					height="160%"
-					color-interpolation-filters="sRGB"
-				>
-					<feMorphology operator="dilate" radius="0.8" in="SourceGraphic" result="dilate" />
-					<feGaussianBlur in="dilate" stdDeviation="2.2" result="blur" />
-					<feColorMatrix
-						in="blur"
-						type="matrix"
-						values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -9"
-						result="goo"
-					/>
-					<feComposite in="SourceGraphic" in2="goo" operator="atop" />
-				</filter>
-			</defs>
-		</svg>
-		<h1 class="home-hero__title">
-			<span>{homeConfig.displayName || homeConfig.name}</span>
-				<span class="sr-only">{i18n(I18nKey.techBlogSuffix)}</span>
-		</h1>
-		{homeConfig.occupation && (
-			<p class="home-hero__occupation">{homeConfig.occupation}</p>
-		)}
+	<!-- 卡面把同一组文字印在各张卡上，读屏只读这里的标题和职业 -->
+	<header class="sr-only">
+		<h1>{title}{i18n(I18nKey.techBlogSuffix)}</h1>
+		{occupation && <p>{occupation}</p>}
+		{bio && <p>{bio}</p>}
+		<p>{mosaicLine}</p>
 	</header>
 
-	{hero.contact && <HeroContact contact={hero.contact} />}
+	<!-- 封面卡面压在拼图散片之上，滑动翻面后让位给拼合阶段 -->
+	<HeroCover
+		title={title}
+		note={bio || occupation}
+		line={mosaicLine}
+		puzzleViewBox={puzzle.viewBox}
+	/>
 
-	<HeroQuickActions />
+	{
+		introCards.length > 0 && (
+			<div class="home-hero__intro">
+				<!-- 序号大字的裁切形状：内框纸面路径按 640×112 归一化，三张票签共用 -->
+				<svg class="home-hero__intro-defs" aria-hidden="true" focusable="false">
+					<defs>
+						<clipPath id="home-hero-intro-paper" clipPathUnits="objectBoundingBox">
+							<path d="M0.0516 0.0893H0.9484Q0.9547 0.2589 0.9844 0.2857V0.7143Q0.9547 0.7411 0.9484 0.9107H0.0516Q0.0453 0.7411 0.0156 0.7143V0.2857Q0.0453 0.2589 0.0516 0.0893Z" />
+						</clipPath>
+					</defs>
+				</svg>
+				{introCards.map((text, index) => (
+					<div class="home-hero__intro-card">
+						<svg
+							class="home-hero__intro-frame"
+							viewBox="0 0 640 112"
+							preserveAspectRatio="none"
+							aria-hidden="true"
+							focusable="false"
+						>
+							<path class="home-hero__intro-outline" d="M26 3H614Q614 25 637 25V87Q614 87 614 109H26Q26 87 3 87V25Q26 25 26 3Z" />
+							<path class="home-hero__intro-paper" d="M33 10H607Q611 29 630 32V80Q611 83 607 102H33Q29 83 10 80V32Q29 29 33 10Z" />
+						</svg>
+						<span class="home-hero__intro-index" aria-hidden="true">
+							{["壹", "贰", "叁"][index]}
+						</span>
+						<p class="home-hero__intro-text">{text}</p>
+					</div>
+				))}
+			</div>
+		)
+	}
 
-	{dialogueEnabled && hero.dialogue && (
-		<HeroDialogue
-			config={hero.dialogue}
-			sticker={hero.sticker}
-			fallbackHostName={homeConfig.displayName || homeConfig.name}
-		/>
-	)}
-
-	<canvas class="home-hero__stars" data-hero-stars aria-hidden="true"></canvas>
+	<canvas class="home-hero__rain" data-hero-rain aria-hidden="true"></canvas>
 </section>
 
 <script>
@@ -85,11 +145,9 @@ const runtimeConfig = {
 
 	let cleanupHomeHero: (() => void) | null = null;
 
-	// 挂载时机与去重全部交给 bindHomeLayer：顶层自启和 astro:page-load 谁先谁后都只挂一次，
-	// 否则第二次挂载会把第一次那条 document.fonts.ready 回调放进来，contact 被拆成两套字符节点
 	bindHomeLayer("hero", {
+		media: "(min-width: 769px)",
 		boot: () => {
-			cleanupHomeHero?.();
 			cleanupHomeHero = mountHomeHero();
 		},
 		teardown: () => {

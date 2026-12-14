@@ -9,12 +9,21 @@ html:has(.home-hero) #top-row {
 }
 
 .home-hero {
-	--home-hero-ink: var(--guestbook-bubble-text);
+	--home-hero-ink: oklch(1 0 0);
 	--home-hero-surface: oklch(0.075 0 0);
-	--home-hero-border: color-mix(in oklch, var(--home-hero-ink) 32%, transparent);
-	--home-hero-border-soft: color-mix(in oklch, var(--home-hero-ink) 20%, transparent);
-	--home-hero-overlay: color-mix(in oklch, var(--home-hero-surface) 72%, transparent);
-	--home-hero-shadow: color-mix(in oklch, var(--home-hero-surface) 78%, transparent);
+	/* 首屏拼图底层：纯色 page-bg + 发丝榫头缝线，两端颜色全取主题令牌，
+	   所以亮暗切换自动反相，不需要 :root.dark 分支。拼合完成后由 .home-hero__backdrop
+	   淡入把这层缝线遮掉，整图再上移居中进入照片态。 */
+	--home-hero-puzzle-line: color-mix(in oklch, var(--deep-text) 13%, transparent);
+	/* 两条横线之间的画幅量尺：雨与照片态的高度约束都按它算 */
+	--home-hero-band-inset: var(--layer-pad-block) 0;
+	/* 照片态：描边随主题反相（亮色黑边 / 暗色白边，取 --deep-text），
+	   深色阴影把整图从底上抬起来。
+	   --home-hero-photo-w 是照片落位后的实际宽度，控制器测量后回写精确 px，
+	   这里的值是 JS 未接管前（减弱动效等）的兜底 */
+	--home-hero-photo-edge: color-mix(in oklch, var(--deep-text) 92%, transparent);
+	--home-hero-photo-shadow: color-mix(in oklch, var(--home-hero-surface) 70%, transparent);
+	--home-hero-photo-w: min(58vw, 52rem, calc((100svh - 2 * var(--layer-pad-block)) * 1.05));
 	position: relative;
 	width: 100vw;
 	height: 100svh;
@@ -28,72 +37,203 @@ html:has(.home-hero) #top-row {
 	contain: layout paint;
 }
 
-/* 动效脚本接管前先隐藏首屏标题和联系按钮，避免静态 HTML 首帧闪现整段文字。 */
-.home-page--motion-pending .home-hero__identity,
-.home-page--motion-pending .home-hero__contact {
-	opacity: 0;
-	visibility: hidden;
-	pointer-events: none;
-}
-
 .home-hero__visual,
 .home-hero__backdrop,
-.home-hero__shade,
-.home-hero__stars {
+.home-hero__puzzle,
+.home-hero__rain {
 	position: absolute;
 	inset: 0;
 }
 
+/* 拼合完成后随导引线展开同步淡入的纯色底：把缝线遮干净，
+   让首屏背景与第二层同为 --page-bg，交接处不再有拼图纹理的割裂感 */
+.home-hero__backdrop {
+	z-index: 0;
+	background: var(--page-bg);
+	opacity: 0;
+}
+
+/* 雨只下在井字虚线围出的画幅里：横向收到两条竖虚线之间，纵向仍是两条横线之间。
+   canvas 是替换元素，inset 撑不开宽高，必须显式给；像素缓冲由控制器按这个盒子回写 */
+.home-hero__rain {
+	inset: var(--layer-pad-block) auto auto;
+	left: calc(50% - var(--guide-col) / 2);
+	width: var(--guide-col);
+	height: calc(100% - 2 * var(--layer-pad-block));
+}
+
+/* 首屏拼图底层：纯色底 + 榫头缝线（几何见 utils/home-hero-motion.ts），
+   常驻在影像之下，不参与任何淡出 */
+.home-hero__puzzle {
+	z-index: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.home-hero__puzzle-bg {
+	fill: var(--page-bg);
+}
+
+.home-hero__puzzle-seam {
+	fill: none;
+	stroke: var(--home-hero-puzzle-line);
+	stroke-width: 1;
+	stroke-linecap: round;
+}
+
+/* 井字导引线复用第二层的 HomeGuideFrame，但两层分开摆：
+   竖线留在整图之下（z 序与整图同为 0，DOM 在前），照片态收进列内后竖线全程露在
+   照片两侧，只作衔接上下的背景；横线提到整图与雨之上，压在画幅上下边缘，
+   不会被整图盖掉半根。
+   第一幕不显示：两组线先收成中点（clip-path 收拢），拼合完成后由滚动时间线向两端展开；
+   交叉方向的 -5px 给 4px 粗描边（外沿各占一半）留出余量。
+   竖线虚线改从底边起算、以空隙开头：第二层竖线从顶边以实线段开头，
+   两层在交接处按 14/12 的节奏续上，不受首屏高度能否整除虚线周期影响 */
+.home-hero .home-guide__guide--h {
+	z-index: 21;
+	clip-path: inset(-5px 50% -5px 50%);
+}
+
+.home-hero .home-guide__guide--v {
+	transform: translateX(-50%) scaleY(-1);
+	clip-path: inset(50% -5px 50% -5px);
+}
+
+.home-hero .home-guide__guide--v .g-guide {
+	stroke-dashoffset: 13;
+}
+
 .home-hero__visual {
 	z-index: 0;
+	/* 画幅在舞台正中：居中交给 flex，transform 全部留给滚动时间线。
+	   不能用 inset:0 + margin:auto —— 高度为 auto 时会被拉伸成整屏高 */
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	overflow: hidden;
 }
 
-.home-hero__backdrop {
+/* 通栏画幅的量尺：控制器按它算整图的 cover 缩放与外层上下裁切，自身不绘制 */
+.home-hero__mosaic-target {
+	position: absolute;
+	inset: var(--home-hero-band-inset);
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/* 拼合画框：横向、纵向都由 .home-hero__visual 的 flex 居中，碎片向中间聚拢成整图。
+   高度交给图片自然比例，这里不设 height，避免被拉伸成整屏 */
+.home-hero__mosaic-frame {
+	position: relative;
+	z-index: 1;
+	width: min(84vw, 90rem);
+	flex: none;
+	transform-origin: 50% 50%;
+	will-change: transform;
+}
+
+/* 散片层：碎片一进页面就摆在各自的散落位上，控制器接管后由翻面时间线决定
+   露不露（封面态整层藏着，卡缝里不漏色）。JS 未接管前这一层不可见 */
+.home-hero__mosaic-grid {
+	position: absolute;
+	inset: 0;
 	z-index: 0;
+	width: 100%;
+	height: 100%;
 	opacity: 0;
 	visibility: hidden;
 }
 
-.home-hero__backdrop-image {
-	display: block;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: center;
-}
-
-.home-hero__mosaic-frame {
-	position: absolute;
-	left: 50%;
-	bottom: clamp(1rem, 3vh, 2.75rem);
-	z-index: 1;
-	width: min(84vw, 90rem);
-	aspect-ratio: 2 / 1;
-	transform: translateX(-50%);
-	transform-origin: 50% 50%;
-	will-change: transform, opacity;
-}
-
-.home-hero__mosaic-grid {
-	position: relative;
-	z-index: 0;
-	width: 100%;
-	height: 100%;
-}
-
+/* 碎片原点（格位）落在画框里，散落位移与景深由控制器按落点换算后写入，
+   所以这里只保留布局，不再参与居中或裁切 */
 .home-hero__mosaic-tile {
 	position: absolute;
 	display: block;
-	opacity: 0;
-	visibility: hidden;
-	transform: translate3d(
-		var(--home-hero-tile-x),
-		var(--home-hero-tile-y),
-		0
-	) rotate(var(--home-hero-tile-rotation)) scale(var(--home-hero-tile-scale));
-	filter: blur(var(--home-hero-tile-blur));
-	will-change: transform, opacity, filter;
+	will-change: transform, opacity;
+}
+
+/* 拼图中间那句说明：散片不再避开中间，近处（z 序高）压在字上、远处（z 序低）垫在
+   字后，靠景深分出前后层次。整块按文字实际宽度居中，只留四角准星当取景框 */
+.home-hero__mosaic-line {
+	--line-mark: 0.62em;
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: 15;
+	width: max-content;
+	max-width: min(86vw, 82rem);
+	margin: 0;
+	/* 内边距就是准星到句子的距离：收到半个字身左右，四角贴着文字框 */
+	padding: 0.4em 0.6em;
+	transform: translate(-50%, -50%);
+	color: var(--deep-text);
+	font-family: var(--font-sans);
+	font-size: clamp(1.6rem, 3.2vw, 3.9rem);
+	pointer-events: none;
+}
+
+/* 四角准星：两条交叉线，特意加粗到 2px，压在四个角落上 */
+.home-hero__line-mark {
+	position: absolute;
+	width: var(--line-mark);
+	height: var(--line-mark);
+	opacity: 0.72;
+}
+
+.home-hero__line-mark::before,
+.home-hero__line-mark::after {
+	position: absolute;
+	background: currentColor;
+	content: "";
+}
+
+.home-hero__line-mark::before {
+	top: 0;
+	left: 50%;
+	width: 2px;
+	height: 100%;
+	transform: translateX(-50%);
+}
+
+.home-hero__line-mark::after {
+	top: 50%;
+	left: 0;
+	width: 100%;
+	height: 2px;
+	transform: translateY(-50%);
+}
+
+.home-hero__line-mark--tl {
+	top: calc(var(--line-mark) / -2);
+	left: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-mark--tr {
+	top: calc(var(--line-mark) / -2);
+	right: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-mark--bl {
+	bottom: calc(var(--line-mark) / -2);
+	left: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-mark--br {
+	right: calc(var(--line-mark) / -2);
+	bottom: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-row {
+	position: relative;
+	display: block;
+	margin: 0;
+	font-size: inherit;
+	font-weight: 600;
+	line-height: 1.34;
+	letter-spacing: 0.06em;
+	text-align: center;
+	text-wrap: balance;
 }
 
 .home-hero__mosaic-tile-image {
@@ -107,377 +247,394 @@ html:has(.home-hero) #top-row {
 }
 
 .home-hero__mosaic-complete {
-	position: absolute;
-	inset: 0;
+	position: relative;
 	z-index: 1;
 	display: block;
 	opacity: 0;
 	visibility: hidden;
+	overflow: hidden;
+	border-radius: 0.75rem;
+	box-shadow: 0 2.4rem 4.8rem -1.6rem var(--home-hero-photo-shadow);
 	pointer-events: none;
+}
+
+/* 照片描边：8 条 pathLength=1000 的笔画（几何由控制器写入 d），
+   dashoffset 由滚动时间线从 1000 推到 0，边框即从四角向四边中点蔓延闭合 */
+.home-hero__photo-frame {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.home-hero__photo-frame path {
+	fill: none;
+	stroke: var(--home-hero-photo-edge);
+	stroke-width: 0.5rem;
+	stroke-dasharray: 1000;
+	stroke-dashoffset: 1000;
+}
+
+/* 叠加图：在拼合框内，跟着照片一起缩放平移；
+   滑入位移与自己的倾角（PHOTO_OVERLAY_ROTATION）由滚动时间线驱动 */
+.home-hero__photo-overlay {
+	position: absolute;
+	top: 64%;
+	left: 12%;
+	z-index: 3;
+	width: 74%;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+.home-hero__photo-overlay-image {
+	display: block;
+	width: 100%;
+	border: 0.4rem solid var(--home-hero-photo-edge);
+	border-radius: 0.9rem;
+	box-shadow: 0 1.8rem 3.6rem -1.4rem var(--home-hero-photo-shadow);
+}
+
+/* 图片右上角作者标牌：深色磨砂小片，压在图片内容上所以不随主题反色 */
+.home-hero__photo-author {
+	position: absolute;
+	top: 0.9rem;
+	right: 0.9rem;
+	z-index: 4;
+	padding: 0.2em 0.65em;
+	border-radius: 0.45rem;
+	background: rgb(6 7 9 / 55%);
+	-webkit-backdrop-filter: blur(0.35rem);
+	backdrop-filter: blur(0.35rem);
+	color: rgb(255 255 255 / 92%);
+	font-size: 0.8rem;
+	font-weight: 600;
+	line-height: 1.5;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+/* 主图标牌在拼合框内会随照片缩放，字号按落位比例放大回补偿；
+   淡入由控制器时间线驱动，接管前先藏住 */
+.home-hero__mosaic-frame > .home-hero__photo-author {
+	top: 1.4rem;
+	right: 1.4rem;
+	font-size: 1.3rem;
+	opacity: 0;
+	visibility: hidden;
+	will-change: opacity;
 }
 
 .home-hero__mosaic-complete img {
 	display: block;
 	width: 100%;
-	height: 100%;
-	object-fit: fill;
+	height: auto;
 }
 
-.home-hero__shade {
-	z-index: 1;
-	pointer-events: none;
-	background: var(--home-hero-overlay);
-}
-
-.home-hero__stars {
-	/* 背景图与遮罩之上、文字与交互内容之下，且不拦截点击 */
-	z-index: 2;
+.home-hero__rain {
+	z-index: 20;
 	pointer-events: none;
 	opacity: 0;
 	transition: opacity 240ms ease;
 }
 
-.home-hero__stars.is-active {
+.home-hero__rain.is-active {
 	opacity: 1;
 }
 
-.home-hero__identity {
+/* 票签使用照片落位后剩余的列宽；上下拉开、左右轻微错位，延续拼贴节奏。 */
+.home-hero__intro {
+	--intro-ink: var(--deep-text);
+	--intro-paper: color-mix(in oklch, var(--page-bg) 92%, var(--deep-text));
+	--intro-stagger: clamp(0.75rem, 1.5vw, 1.75rem);
 	position: absolute;
-	top: 0;
-	left: clamp(2rem, 4.5vw, 5rem);
-	z-index: 3;
-	display: flex;
-	height: 50svh;
-	max-width: calc(100vw - 4rem);
-	flex-direction: column;
-	justify-content: center;
+	top: 50%;
+	right: calc(50% - var(--guide-col) / 2);
+	z-index: 25;
+	display: grid;
+	gap: clamp(1.5rem, 5svh, 3.5rem);
+	width: calc(var(--guide-col) - var(--home-hero-photo-w) - var(--space-6));
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
+/* 双线之间的环带完全透明，内框填纯色；墨色和底色随主题切换，不加阴影。 */
+.home-hero__intro-card {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+	min-width: 0;
+	min-height: clamp(5.5rem, 10svh, 7rem);
 	margin: 0;
+	padding: var(--space-5) 11%;
+	padding-left: calc(clamp(4rem, 5.5vw, 6rem) + var(--space-3));
+	color: var(--intro-ink);
+	isolation: isolate;
+	font-size: clamp(0.9rem, 1.05vw, 1.125rem);
+	font-weight: 600;
+	line-height: 1.75;
+	opacity: 0;
+	visibility: hidden;
+	transform-origin: 100% 100%;
 	will-change: transform, opacity;
 }
 
-.home-hero__filter {
+.home-hero__intro-card:nth-child(odd) {
+	margin-right: var(--intro-stagger);
+}
+
+.home-hero__intro-card:nth-child(even) {
+	margin-left: var(--intro-stagger);
+}
+
+.home-hero__intro-frame {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	fill: none;
+	stroke: var(--intro-ink);
+	stroke-width: 1.25;
+}
+
+.home-hero__intro-frame path {
+	vector-effect: non-scaling-stroke;
+}
+
+.home-hero__intro-frame .home-hero__intro-paper {
+	fill: var(--intro-paper);
+}
+
+.home-hero__intro-frame .home-hero__intro-outline {
+	stroke-width: 2;
+}
+
+/* 只提供 clipPath 定义，不参与布局 */
+.home-hero__intro-defs {
 	position: absolute;
 	width: 0;
 	height: 0;
 	overflow: hidden;
 }
 
-.home-hero__title {
-	margin: 0;
-	font-family: var(--font-sans);
-	font-size: clamp(7.5rem, 10.8vw, 9.5rem);
-	font-weight: 760;
-	line-height: 1.08;
-	letter-spacing: 0;
-	text-wrap: balance;
-	overflow: visible;
-}
-
-.home-hero__title > span:first-child {
-	--home-hero-melt-size: 1.35rem;
-	--home-hero-melt-width: 0.72rem;
-	--home-hero-melt-gap: 0.34rem;
-	display: inline-block;
-	padding: 0.08em 0.18em 0.18em;
-	margin: -0.08em -0.18em -0.18em;
-	color: transparent;
-	background-image: repeating-linear-gradient(
-		45deg,
-		var(--home-hero-ink) 0 var(--home-hero-melt-width),
-		transparent var(--home-hero-melt-width) calc(var(--home-hero-melt-width) + var(--home-hero-melt-gap))
-	);
-	background-clip: text;
-	background-size: var(--home-hero-melt-size) var(--home-hero-melt-size);
-	filter: url("#home-hero-gooey");
-	animation: home-hero-melt 1.25s linear infinite;
-}
-
-.home-hero__occupation {
-	margin: var(--space-4) 0 0;
-	color: color-mix(in oklch, var(--home-hero-ink) 64%, transparent);
-	font-size: 2rem;
-	font-weight: 500;
-	letter-spacing: 0;
-}
-
-.home-hero__contact {
+.home-hero__intro-index {
+	/* 序号当装饰大字嵌进票签：整字压在左边线上，只被边框吃掉一点点，探出边框的部分沿
+	   内框纸面形状裁掉（左边线带凸出的标签，直刀切会悬空，故用 clipPath 贴着边框），
+	   右边再用一段铺满字身的 mask 渐变溶进纸面。独立于正文排版，不撑高票签。 */
 	position: absolute;
-	right: clamp(2.5rem, 6vw, 8rem);
-	bottom: clamp(3rem, 8vh, 7rem);
-	z-index: 4;
-	display: flex;
-	width: min(36vw, 38rem);
-	min-height: clamp(11rem, 24vh, 18rem);
-	align-items: flex-end;
-	justify-content: flex-end;
-	text-align: right;
-	will-change: transform, opacity;
-}
-
-.home-hero__contact-link {
-	display: block;
-	margin: 0;
-	color: transparent;
-	font-family: var(--font-sans);
-	font-size: clamp(3.75rem, 6.6vw, 8rem);
-	font-weight: 760;
-	line-height: 0.88;
-	letter-spacing: 0;
-	text-decoration: none;
-}
-
-.home-hero__contact-platform,
-.home-hero__contact-handle {
-	--home-hero-melt-size: 1.1rem;
-	--home-hero-melt-width: 0.6rem;
-	--home-hero-melt-gap: 0.28rem;
-	display: block;
-	padding: 0.08em 0.12em 0.16em;
-	margin: -0.08em -0.12em -0.16em;
-	background-image: repeating-linear-gradient(
-		45deg,
-		var(--home-hero-ink) 0 var(--home-hero-melt-width),
-		transparent var(--home-hero-melt-width) calc(var(--home-hero-melt-width) + var(--home-hero-melt-gap))
-	);
-	background-clip: text;
-	background-size: var(--home-hero-melt-size) var(--home-hero-melt-size);
-	filter: url("#home-hero-gooey");
-	animation: home-hero-melt 1.25s linear infinite;
-}
-
-.home-hero__contact-platform {
-	font-size: 0.48em;
+	inset: 0;
+	display: grid;
+	place-items: center start;
+	clip-path: url(#home-hero-intro-paper);
+	color: color-mix(in oklch, var(--intro-ink) 34%, var(--intro-paper));
+	font-family: "KaiTi", "STKaiti", "Kaiti SC", "Songti SC", "SimSun", serif;
+	font-size: clamp(4.5rem, 6vw, 6.5rem);
+	font-weight: 700;
 	line-height: 1;
-}
-
-.home-hero__contact-handle {
-	white-space: nowrap;
-}
-
-.home-hero__contact-link[href]:hover,
-.home-hero__contact-link[href]:focus-visible {
-	filter: brightness(0.82);
-}
-
-.home-hero__contact-link[href]:focus-visible {
-	outline: 2px solid var(--home-hero-ink);
-	outline-offset: 0.5rem;
-}
-
-.home-hero__quick-panel {
-	position: absolute;
-	top: 50%;
-	left: 50%;
-	z-index: 6;
-	width: min(26rem, calc(100vw - 2rem));
-	max-width: none;
-	transform: translate(-50%, -50%);
-	pointer-events: none;
-}
-
-.home-hero__quick-actions {
-	display: flex;
-	flex-direction: column;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-3);
-}
-
-.home-hero__quick-action {
-	display: inline-flex;
-	min-width: min(24rem, calc(100vw - 3rem));
-	min-height: 4rem;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-5);
-	border: 0;
-	border-radius: 1.5rem 1.5rem 0.35rem 1.5rem;
-	background: color-mix(in oklch, var(--home-hero-surface) 52%, transparent);
-	backdrop-filter: blur(8px);
-	color: var(--home-hero-ink);
-	font: inherit;
-	font-size: 1.2rem;
-	font-weight: 650;
-	letter-spacing: 0;
-	line-height: 1.2;
-	text-decoration: none;
-	cursor: pointer;
-	pointer-events: auto;
-	opacity: 0;
-	visibility: hidden;
-	will-change: transform, opacity;
-	transition: background-color 160ms ease, transform 160ms ease;
-}
-
-.home-hero__quick-action svg {
-	width: 1.5rem;
-	height: 1.5rem;
-	flex: 0 0 auto;
-}
-
-.home-hero__quick-action:hover,
-.home-hero__quick-action:focus-visible {
-	background: color-mix(in oklch, var(--home-hero-ink) 18%, transparent);
-	color: var(--home-hero-ink);
-	transform: translateY(-2px);
-}
-
-.home-hero__quick-action:focus-visible,
-.home-hero__dialogue-restore:focus-visible {
-	outline: 2px solid var(--home-hero-ink);
-	outline-offset: 3px;
-}
-
-.home-hero__dialogue-restore {
-	display: none;
-	font-size: 1rem;
-}
-
-.home-hero__dialogue-restore svg {
-	width: 1rem;
-	height: 1rem;
-	flex: 0 0 auto;
-}
-
-.home-hero[data-layer-active="true"] .home-hero__dialogue-restore.is-dialogue-closed {
-	display: inline-flex;
-	opacity: 1;
-	visibility: visible;
-	transform: none;
-}
-
-@keyframes home-hero-melt {
-	to {
-		background-position: var(--home-hero-melt-size) 0;
-	}
-}
-
-/* 风吹散落文字（Scatter random）：拆字后宿主只负责占位，字符承载渐变与 gooey 效果 */
-.home-hero__title > span:first-child.home-hero__fly-host,
-.home-hero__contact-platform.home-hero__fly-host,
-.home-hero__contact-handle.home-hero__fly-host {
-	position: relative;
-	color: transparent;
-	background-image: none;
-	filter: none;
-	animation: none;
-}
-
-.home-hero__fly-placeholder {
-	visibility: hidden;
-	pointer-events: none;
+	mask-image: linear-gradient(to right, #000 0, transparent 0.92em);
+	-webkit-mask-image: linear-gradient(to right, #000 0, transparent 0.92em);
 	user-select: none;
 }
 
-.home-hero__fly-overlay {
+.home-hero__intro-text {
+	margin: 0;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+/* 封面副标题的手写体：鸿雷拙书简体（免费商用，来源与说明见 /fonts/SOURCE-hong-lei-zhuo-shu.txt）。
+   比行楷更随意，字形自带大小错落；子集只保留当前文案与常见中文、ASCII 字形，
+   缺字自动回退到下面的楷体。 */
+@font-face {
+	font-family: "HongLei ZhuoShu";
+	src: url("/fonts/hong-lei-zhuo-shu-cover-note.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+
+.home-hero__cover {
+	--cover-card: #e9e9e9;
+	--cover-ink: oklch(0.2 0 0);
+	--cover-spacing: 1;
+	--cover-corners: 1;
+	--cover-gap: calc(min(3px, 0.192vw, 0.308svh) * var(--cover-spacing));
+	--cover-radius: calc(min(10px, 0.625vw, 1.002svh) * var(--cover-corners));
 	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	overflow: visible;
+	inset: 0;
+	z-index: 40;
+	perspective: 1000px;
+}
+
+:root.dark .home-hero__cover {
+	--cover-card: #161616;
+	--cover-ink: oklch(1 0 0);
+}
+
+.home-hero__cover-grid {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	grid-template-columns: repeat(var(--cover-columns), 1fr);
+	grid-template-rows: repeat(var(--cover-rows), 1fr);
+	gap: var(--cover-gap);
+	/* 卡阵靠近视点并收缝，落平的背面与下方舞台用同一套坐标。 */
+	transform: translateZ(calc(-20px * var(--cover-spacing)));
+	transform-style: preserve-3d;
+}
+
+.home-hero__cover-tile {
+	position: relative;
+	transform-style: preserve-3d;
+}
+
+.home-hero__cover-card {
+	position: absolute;
+	inset: 0;
+	transform-style: preserve-3d;
+	/* 悬停由卡位命中，倾斜中的卡面可以越过卡位边缘。 */
 	pointer-events: none;
 }
 
-.home-hero__fly-char {
+.home-hero__cover-face {
 	position: absolute;
-	color: transparent;
+	inset: 0;
+	overflow: hidden;
+	border-radius: var(--cover-radius);
+	backface-visibility: hidden;
+}
+
+.home-hero__cover-front {
+	background: var(--cover-card);
+}
+
+.home-hero__cover-back {
+	background: var(--page-bg);
+	transform: rotateX(180deg);
+}
+
+/* 卡背散片：卡背自带 rotateX(180°)，卡片翻到 -180° 时两者正好抵消，
+   所以这一层按正常坐标摆位即可，翻到位的碎片朝向与舞台一致。
+   前后两层夹住中间那行字，叠压顺序与舞台按 z 序拆分的规则一致 */
+.home-hero__cover-scatter {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}
+
+.home-hero__cover-scatter--behind {
+	z-index: 10;
+}
+
+.home-hero__cover-scatter--front {
+	z-index: 20;
+}
+
+/* 卡背上的同一行字：卡背是逐卡裁切的，所以每张卡里都放一份整幅字，
+   按卡位偏移后正好落在画幅中央，翻面与悬停翻牌都能看到 */
+.home-hero__cover-word {
+	position: absolute;
+	top: var(--cover-offset-y);
+	left: var(--cover-offset-x);
+	z-index: 15;
+	width: var(--cover-print-width);
+	height: var(--cover-print-height);
+	pointer-events: none;
+}
+
+/* 单片碎片：位姿由控制器按舞台散落几何写入，卡外部分由卡面裁掉 */
+.home-hero__cover-fragment {
+	position: absolute;
+	display: block;
+	transform-origin: 50% 50%;
+}
+
+/* 印花层：每张卡里都放着一整块画布，按自己的行列位往左上挪 */
+.home-hero__cover-print {
+	position: absolute;
+	top: var(--cover-offset-y);
+	left: var(--cover-offset-x);
+	display: grid;
+	width: var(--cover-print-width);
+	height: var(--cover-print-height);
+	container-type: size;
+	place-content: center;
+	justify-items: center;
+	/* 标题与副标题之间的缝：马克笔字身比之前的无衬线更实，缝收一半才不显得散 */
+	gap: clamp(0.28rem, 0.8vh, 0.6rem);
+	color: var(--cover-ink);
+	pointer-events: none;
+}
+
+/* 封面主标题的手绘马克笔体：Permanent Marker（SIL OFL 1.1，来源与说明见
+   /fonts/SOURCE-permanent-marker.txt）。粗、直立、边缘带毛刺，是免费字体里最接近
+   夸克那种手绘 wordmark 的一档；只有 latin 子集，非拉丁字符回退到无衬线。 */
+@font-face {
+	font-family: "Permanent Marker";
+	src: url("/fonts/permanent-marker-latin.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+
+.home-hero__cover-title {
+	font-family: "Permanent Marker", var(--font-sans);
+	font-size: min(19cqh, 10.6cqi);
+	/* 手写体只有 400，写 760 会让浏览器伪粗体把笔画糊成一团 */
+	font-weight: 400;
+	font-synthesis: none;
+	/* 马克笔的笔画会挑出字身，行高和左右内边距都要放宽一点 */
+	line-height: 1.06;
+	letter-spacing: 0;
+	padding-inline: 0.04em;
 	white-space: nowrap;
-	background-image: repeating-linear-gradient(
-		45deg,
-		var(--home-hero-ink) 0 var(--home-hero-melt-width),
-		transparent var(--home-hero-melt-width) calc(var(--home-hero-melt-width) + var(--home-hero-melt-gap))
-	);
-	background-clip: text;
-	background-size: var(--home-hero-melt-size) var(--home-hero-melt-size);
-	background-position: var(--home-hero-fly-bg-x, 0px) var(--home-hero-fly-bg-y, 0px);
-	filter: url("#home-hero-gooey");
-	animation: home-hero-melt-fly 1.25s linear infinite;
-	will-change: transform, opacity;
 }
 
-@keyframes home-hero-melt-fly {
+.home-hero__cover-note {
+	color: color-mix(in oklch, var(--cover-ink) 68%, transparent);
+	font-family:
+		"HongLei ZhuoShu", "KaiTi", "STKaiti", "Kaiti SC", "Songti SC", "SimSun",
+		serif;
+	font-size: min(5.2cqh, 2.9cqi);
+	font-weight: 400;
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+
+@media (min-width: 769px) and (prefers-reduced-motion: no-preference) {
+	.home-hero__cover:not([data-cover-text-started]) .home-hero__cover-title {
+		animation: home-hero-cover-text-in 660ms cubic-bezier(0.22, 0.61, 0.36, 1) 70ms backwards;
+	}
+
+	.home-hero__cover:not([data-cover-text-started]) .home-hero__cover-note {
+		animation: home-hero-cover-text-in 580ms cubic-bezier(0.22, 0.61, 0.36, 1) 220ms backwards;
+	}
+}
+
+@keyframes home-hero-cover-text-in {
+	from {
+		opacity: 0;
+		translate: 0 0.16em;
+	}
+
 	to {
-		background-position: calc(var(--home-hero-fly-bg-x, 0px) + var(--home-hero-melt-size))
-			var(--home-hero-fly-bg-y, 0px);
+		opacity: 1;
+		translate: 0 0;
 	}
 }
 
-@media (max-width: 768px) {
-	.home-hero {
-		height: 100vh;
-		height: 100lvh;
-		min-height: 32rem;
-	}
-
-	.home-hero__mosaic-frame {
-		bottom: max(var(--space-5), 5svh);
-		width: min(86vw, 28rem);
-		aspect-ratio: 9 / 16;
-	}
-
-	.home-hero__mosaic-tile-image {
-		background-image: var(--home-hero-mosaic-image-mobile);
-	}
-
-	.home-hero__shade {
-		background: var(--home-hero-overlay);
-	}
-
-	.home-hero__identity {
-		left: var(--space-5);
-	}
-
-	.home-hero__identity {
-		top: 0;
-		height: 46svh;
-	}
-
-	.home-hero__identity {
-		max-width: calc(100vw - 2.5rem);
-	}
-
-	.home-hero__title {
-		font-size: 4.5rem;
-	}
-
-	.home-hero__occupation {
-		margin-top: var(--space-3);
-		font-size: 1.25rem;
-	}
-
-	.home-hero__contact {
-		right: 1rem;
-		bottom: 1.5rem;
-		width: min(52vw, 17rem);
-		min-height: 8rem;
-	}
-
-	.home-hero__contact-link {
-		font-size: clamp(2.6rem, 10vw, 4.5rem);
-	}
-
-	.home-hero__quick-panel {
-		width: calc(100vw - 1rem);
-	}
-
-	.home-hero__quick-actions {
-		gap: var(--space-2);
-	}
-
-	.home-hero__quick-action {
-		min-height: 3rem;
-		min-width: min(22rem, calc(100vw - 2rem));
-		padding-inline: var(--space-4);
-		font-size: 1rem;
-	}
-
-	.home-hero__dialogue-restore {
-		font-size: 0.8125rem;
-	}
-
+.home-hero__cover-seams {
+	position: absolute;
+	top: var(--cover-offset-y);
+	left: var(--cover-offset-x);
+	width: var(--cover-print-width);
+	height: var(--cover-print-height);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -485,30 +642,70 @@ html:has(.home-hero) #top-row {
 		min-height: 32rem;
 	}
 
-	.home-hero__mosaic-frame {
-		display: none;
+	/* 与动效终态一致：整图微倾并左移到左虚线处成照片态、介绍面板落定，
+	   导引线与遮罩底直接到位 */
+	.home-hero .home-guide__guide {
+		clip-path: none;
 	}
 
 	.home-hero__backdrop {
 		opacity: 1;
-		visibility: visible;
 	}
 
-	.home-hero__title > span:first-child {
-		animation: none;
-		filter: none;
-		background-image: none;
-		color: var(--home-hero-ink);
+	.home-hero__mosaic-frame {
+		/* 减弱动效不走 flex 居中，直接回到绝对定位的照片态落点 */
+		position: absolute;
+		top: 42%;
+		left: calc(50% - var(--guide-col) / 2);
+		right: auto;
+		bottom: auto;
+		/* 为叠图伸出主图的部分和两张照片的倾角一起预留高度。 */
+		width: var(--home-hero-photo-w);
+		/* left 的百分比按舞台宽度计算，避免在 transform 中误按照片自身宽度落位。 */
+		margin: 0;
+		transform: translateY(-50%) rotate(-3deg);
+		will-change: auto;
 	}
 
-	.home-hero__quick-action {
+	/* 减弱动效下没有翻面，直接给照片态，封面卡组不参与 */
+	.home-hero__cover {
+		display: none;
+	}
+
+	.home-hero__mosaic-grid {
+		display: none;
+	}
+
+	.home-hero__mosaic-complete {
 		opacity: 1;
 		visibility: visible;
-		transform: none;
+		/* 无描边蔓延动画，白边回退为整圈 box-shadow */
+		box-shadow:
+			0 0 0 0.5rem var(--home-hero-photo-edge),
+			0 2.4rem 4.8rem -1.6rem var(--home-hero-photo-shadow);
 	}
 
-	/* 减少动态效果时不跑动画，但静态星点保留 */
-	.home-hero__stars {
+	.home-hero__mosaic-complete img {
+		height: auto;
+	}
+
+	.home-hero__intro-card {
 		opacity: 1;
+		visibility: visible;
+	}
+
+	.home-hero__photo-overlay {
+		opacity: 1;
+		visibility: visible;
+		transform: rotate(5deg);
+	}
+
+	.home-hero__mosaic-frame > .home-hero__photo-author {
+		opacity: 1;
+		visibility: visible;
+	}
+
+	.home-hero__rain {
+		display: none;
 	}
 }

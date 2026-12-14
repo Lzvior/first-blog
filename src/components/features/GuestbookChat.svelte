@@ -8,12 +8,16 @@ import {
 } from "@waline/api";
 import {
 	AlertCircle,
+	ArrowDown,
+	ArrowLeft,
 	Bell,
-	ChevronDown,
+	ChevronUp,
+	EyeOff,
+	Fingerprint,
 	LoaderCircle,
+	Menu,
 	RefreshCw,
 	RotateCcw,
-	Users,
 	WifiOff,
 	X,
 } from "lucide-svelte";
@@ -32,10 +36,9 @@ import type {
 import {
 	appendGuestbookImage,
 	buildGuestbookEditedMessageBody,
-	buildGuestbookMessageBody,
+	buildGuestbookReplyFields,
 	flattenGuestbookComments,
 	getGuestbookErrorMessage,
-	getGuestbookInitials,
 	getGuestbookTextLength,
 	hasGuestbookImage,
 	hasGuestbookReplyMarker,
@@ -43,16 +46,26 @@ import {
 	mergeGuestbookMessages,
 	normalizeGuestbookComment,
 } from "@/utils/guestbook-chat";
+import { navigateToPage } from "@/utils/navigation-utils";
+import { url } from "@/utils/url-utils";
 import GuestbookChatComposer from "./GuestbookChatComposer.svelte";
 import GuestbookChatMessage from "./GuestbookChatMessage.svelte";
 
 const CHANNEL_PATH = "/guestbook/";
-const PAGE_SIZE = 30;
-const POLL_INTERVAL = 30_000;
+// getComment 按根评论分页，回复只附在父评论所在的那一页上，所以必须整个 path 全量拉取才不会漏掉新回复。
+// 必须是 2 的幂：脏数据页靠对半拆分回退（见 collect）；64 是服务端 pageSize 上限 100 以内最大的 2 的幂。
+const SYNC_PAGE_SIZE = 64;
+// 一次渲染多少条。数据是全量的，这里只限制 DOM 里的消息数，展开时不再发请求。
+const VISIBLE_WINDOW = 20;
 const MIN_MESSAGE_LENGTH = 2;
 const MAX_MESSAGE_LENGTH = 300;
 const PROFILE_STORAGE_KEY = "guestbook-chat-profile";
-const AUTH_STORAGE_KEY = "guestbook-chat-auth";
+// 文章评论区 Waline 客户端的昵称/邮箱/网址存储键，留言板与其双向同步
+const WALINE_PROFILE_STORAGE_KEY = "WALINE_USER_META";
+// 与文章评论区 Waline 客户端共用登录态，避免两处登录互不可见
+const AUTH_STORAGE_KEY = "WALINE_USER";
+// 旧版留言板独立键，只读一次用于迁移
+const LEGACY_AUTH_STORAGE_KEY = "guestbook-chat-auth";
 const DRAFT_STORAGE_KEY = "guestbook-chat-draft";
 const serverURL = commentConfig.waline?.serverURL ?? "";
 const lang = commentConfig.waline?.lang ?? "zh-CN";
@@ -68,63 +81,40 @@ let initialLoading = $state(true);
 let initialError = $state("");
 let syncError = $state("");
 let composerError = $state("");
-let loadingOlder = $state(false);
 let syncing = $state(false);
 let loggingIn = $state(false);
 let isOffline = $state(false);
-let currentPage = $state(1);
-let totalPages = $state(0);
-let totalCount = $state(0);
 let newMessageCount = $state(0);
 let lastSyncedAt = $state<number | null>(null);
 let messageList = $state<HTMLDivElement | null>(null);
 let announcementDialog = $state<HTMLDialogElement | null>(null);
 let deleteDialog = $state<HTMLDialogElement | null>(null);
 let selectedAnnouncement = $state<GuestbookAnnouncementItem | null>(null);
-let announcementBarVisible = $state(true);
-let sidebarOpen = $state(false);
+let noticeDialog = $state<HTMLDialogElement | null>(null);
 let showScrollToBottom = $state(false);
+let visibleCount = $state(VISIBLE_WINDOW);
+let showFingerprint = $state(false);
 let editingMessageId = $state<string | null>(null);
 let editDraft = $state("");
 let mutatingMessageId = $state<string | null>(null);
 let messageActionError = $state<{ id: string; message: string } | null>(null);
 let deleteTarget = $state<GuestbookMessage | null>(null);
-let pollTimer: number | undefined;
 let dataController: AbortController | null = null;
 let syncQueued = false;
 let initialMediaCleanup: (() => void) | null = null;
 
-const hasMore = $derived(currentPage < totalPages);
 const isSending = $derived(
 	messages.some((message) => message.localState === "sending"),
 );
-const chatMembers = $derived.by(() => {
-	const members = new Map<
-		string,
-		Pick<GuestbookMessage, "nick" | "avatar" | "link" | "label" | "isAdmin">
-	>();
-	for (const message of messages) {
-		const key = `${message.nick.trim().toLocaleLowerCase()}|${message.avatar}`;
-		const current = members.get(key);
-		members.set(key, {
-			nick: message.nick || current?.nick || i18n(I18nKey.gbAnonymousVisitor),
-			avatar: message.avatar || current?.avatar || "",
-			link: message.link || current?.link,
-			label: message.label || current?.label,
-			isAdmin: message.isAdmin || current?.isAdmin || false,
-		});
-	}
-	return [...members.values()].sort(
-		(left, right) => Number(right.isAdmin) - Number(left.isAdmin),
-	);
-});
-const stationMembers = $derived(chatMembers.filter((member) => member.isAdmin));
-const guestMembers = $derived(chatMembers.filter((member) => !member.isAdmin));
-
-function handleChatKeydown(event: KeyboardEvent) {
-	if (event.key !== "Escape") return;
-	sidebarOpen = false;
-}
+const visibleMessages = $derived(
+	messages.length > visibleCount
+		? messages.slice(messages.length - visibleCount)
+		: messages,
+);
+const hiddenMessageCount = $derived(messages.length - visibleMessages.length);
+const fingerprintLabel = $derived(
+	i18n(showFingerprint ? I18nKey.gbHideFingerprint : I18nKey.gbShowFingerprint),
+);
 
 function canManageMessage(message: GuestbookMessage): boolean {
 	if (!authUser?.token || !message.objectId || message.localState) return false;
@@ -132,6 +122,24 @@ function canManageMessage(message: GuestbookMessage): boolean {
 		authUser.type === "administrator" ||
 		(typeof message.userId === "number" && message.userId === authUser.objectId)
 	);
+}
+
+async function openNotice() {
+	await tick();
+	if (!noticeDialog?.open) noticeDialog?.showModal();
+	document.body.style.overflow = "hidden";
+}
+
+function closeNotice() {
+	if (noticeDialog?.open) noticeDialog.close();
+	document.body.style.overflow = "";
+}
+
+async function openAnnouncementFromNotice(
+	announcement: GuestbookAnnouncementItem,
+) {
+	closeNotice();
+	await openAnnouncement(announcement);
 }
 
 async function openAnnouncement(announcement: GuestbookAnnouncementItem) {
@@ -231,36 +239,50 @@ function readAuthentication(): GuestbookAuthUser | null {
 		sessionStorage,
 		AUTH_STORAGE_KEY,
 	);
-	if (isAuthUser(sessionUser)) return sessionUser;
 	const persistentUser = readStoredValue<unknown>(
 		localStorage,
 		AUTH_STORAGE_KEY,
 	);
-	if (!isAuthUser(persistentUser)) return null;
-	if (persistentUser.type === "administrator") {
-		removeStoredValue(localStorage, AUTH_STORAGE_KEY);
-		writeStoredValue(sessionStorage, AUTH_STORAGE_KEY, persistentUser);
-	}
-	return persistentUser;
+
+	// 登录态统一持久化在 localStorage，sessionStorage 只作旧会话回退
+	if (isAuthUser(persistentUser)) return persistentUser;
+	if (isAuthUser(sessionUser)) return sessionUser;
+
+	return readLegacyAuthentication();
+}
+
+function readLegacyAuthentication(): GuestbookAuthUser | null {
+	const legacySession = readStoredValue<unknown>(
+		sessionStorage,
+		LEGACY_AUTH_STORAGE_KEY,
+	);
+	const legacyPersistent = readStoredValue<unknown>(
+		localStorage,
+		LEGACY_AUTH_STORAGE_KEY,
+	);
+	const legacyUser = isAuthUser(legacySession)
+		? legacySession
+		: isAuthUser(legacyPersistent)
+			? legacyPersistent
+			: null;
+	if (!legacyUser) return null;
+
+	// 旧键只在首次读取时迁移，之后统一走 WALINE_USER
+	persistAuthentication(legacyUser);
+	return legacyUser;
 }
 
 function persistAuthentication(user: GuestbookAuthUser) {
-	removeStoredValue(localStorage, AUTH_STORAGE_KEY);
 	removeStoredValue(sessionStorage, AUTH_STORAGE_KEY);
-	const storage =
-		user.type === "administrator"
-			? sessionStorage
-			: user.remember
-				? localStorage
-				: sessionStorage;
-	writeStoredValue(storage, AUTH_STORAGE_KEY, user);
+	removeStoredValue(localStorage, LEGACY_AUTH_STORAGE_KEY);
+	removeStoredValue(sessionStorage, LEGACY_AUTH_STORAGE_KEY);
+
+	// 登录态统一写 localStorage：sessionStorage 关浏览器即失效会掉登录态，
+	// 且文章区评论区共用 WALINE_USER，两处必须落同一个存储。
+	writeStoredValue(localStorage, AUTH_STORAGE_KEY, user);
 }
 
 function clearAuthentication() {
-	dataController?.abort();
-	messages = messages.filter((message) => message.localState);
-	currentPage = 1;
-	totalCount = 0;
 	authUser = null;
 	editingMessageId = null;
 	editDraft = "";
@@ -269,6 +291,8 @@ function clearAuthentication() {
 	if (deleteDialog?.open) deleteDialog.close();
 	removeStoredValue(localStorage, AUTH_STORAGE_KEY);
 	removeStoredValue(sessionStorage, AUTH_STORAGE_KEY);
+	removeStoredValue(localStorage, LEGACY_AUTH_STORAGE_KEY);
+	removeStoredValue(sessionStorage, LEGACY_AUTH_STORAGE_KEY);
 }
 
 interface WalineTokenResponse {
@@ -333,19 +357,61 @@ function handleAuthenticationError(error: unknown): boolean {
 	return true;
 }
 
-async function fetchPage(page: number, signal?: AbortSignal) {
+async function fetchAllMessages(signal?: AbortSignal): Promise<{
+	items: GuestbookMessage[];
+	incomplete: boolean;
+}> {
 	if (!serverURL) throw new Error(i18n(I18nKey.gbServerNotConfigured));
-	return getComment({
-		serverURL,
-		lang,
-		path: CHANNEL_PATH,
-		page,
-		pageSize: PAGE_SIZE,
-		sortBy: "insertedAt_desc",
-		token: authUser?.token,
-		signal,
-	});
+
+	const collected = new Map<string, GuestbookMessage>();
+	let totalCount = 0;
+	let incomplete = false;
+	let responded = false;
+	let firstError: unknown = null;
+
+	// 服务端遇到 mail 为 null 的历史留言会在算头像时抛错、整页 500，
+	// 所以失败时把页区间对半重取，只丢掉单条也取不回来的那几条。
+	const collect = async (page: number, pageSize: number): Promise<void> => {
+		try {
+			const response = await getComment({
+				serverURL,
+				lang,
+				path: CHANNEL_PATH,
+				page,
+				pageSize,
+				sortBy: "insertedAt_desc",
+				token: authUser?.token,
+				signal,
+			});
+			responded = true;
+			totalCount ||= response.count;
+			for (const message of flattenGuestbookComments(response.data)) {
+				collected.set(message.id, message);
+			}
+		} catch (error) {
+			if (signal?.aborted) throw error;
+			firstError ||= error;
+			if (pageSize <= 1) {
+				incomplete = true;
+				return;
+			}
+			await collect(page * 2 - 1, pageSize / 2);
+			await collect(page * 2, pageSize / 2);
+		}
+	};
+
+	await collect(1, SYNC_PAGE_SIZE);
+	// 一次都没成功过就不是"缺几条"而是整站取不到，交给调用方走加载失败态
+	if (!responded && firstError) throw firstError;
+	const pageCount = Math.ceil(totalCount / SYNC_PAGE_SIZE) || 1;
+	for (let page = 2; page <= pageCount; page += 1) {
+		await collect(page, SYNC_PAGE_SIZE);
+	}
+
+	return { items: [...collected.values()], incomplete };
 }
+
+let autoNoticeShown = false;
 
 async function loadInitial() {
 	if (isOffline) {
@@ -357,27 +423,24 @@ async function loadInitial() {
 	const controller = new AbortController();
 	dataController = controller;
 	syncing = false;
-	loadingOlder = false;
 	initialLoading = true;
 	initialError = "";
 	syncError = "";
 
 	try {
-		const response = await fetchPage(1, controller.signal);
+		const { items, incomplete } = await fetchAllMessages(controller.signal);
 		if (dataController !== controller) return;
-		messages = mergeGuestbookMessages(
-			messages,
-			flattenGuestbookComments(response.data),
-			{ replace: true },
-		);
-		currentPage = 1;
-		totalPages = response.totalPages;
-		totalCount = response.count;
+		messages = mergeGuestbookMessages(messages, items);
 		lastSyncedAt = Date.now();
 		initialLoading = false;
+		if (incomplete) syncError = i18n(I18nKey.gbHistoryIncomplete);
 		await tick();
 		scrollToBottom(false);
 		preserveInitialBottomWhileMediaLoads();
+		if (!autoNoticeShown && announcements[0]) {
+			autoNoticeShown = true;
+			void openAnnouncement(announcements[0]);
+		}
 	} catch (error) {
 		if (controller.signal.aborted || dataController !== controller) return;
 		const authenticationExpired = handleAuthenticationError(error);
@@ -417,18 +480,14 @@ async function syncLatest() {
 	);
 
 	try {
-		const response = await fetchPage(1, controller.signal);
+		const { items, incomplete } = await fetchAllMessages(controller.signal);
 		if (dataController !== controller) return;
-		const incoming = flattenGuestbookComments(response.data);
-		const freshCount = incoming.filter(
+		const freshCount = items.filter(
 			(message) => !knownIds.has(message.id),
 		).length;
-		messages = mergeGuestbookMessages(messages, incoming, {
-			replace: currentPage === 1,
-		});
-		totalPages = response.totalPages;
-		totalCount = response.count;
+		messages = mergeGuestbookMessages(messages, items);
 		lastSyncedAt = Date.now();
+		if (incomplete) syncError = i18n(I18nKey.gbHistoryIncomplete);
 		await tick();
 
 		if (freshCount > 0 && wasNearBottom) scrollToBottom(true);
@@ -447,96 +506,53 @@ async function syncLatest() {
 	}
 }
 
-async function loadOlder() {
-	if (!hasMore || loadingOlder || !messageList || dataController) return;
-	const controller = new AbortController();
-	dataController = controller;
-	loadingOlder = true;
-	const previousHeight = messageList.scrollHeight;
-	const nextPage = currentPage + 1;
-
-	try {
-		const response = await fetchPage(nextPage, controller.signal);
-		if (dataController !== controller) return;
-		messages = mergeGuestbookMessages(
-			messages,
-			flattenGuestbookComments(response.data),
-		);
-		currentPage = nextPage;
-		totalPages = response.totalPages;
-		totalCount = response.count;
-		await tick();
-		messageList.scrollTop += messageList.scrollHeight - previousHeight;
-	} catch (error) {
-		if (controller.signal.aborted || dataController !== controller) return;
-		const authenticationExpired = handleAuthenticationError(error);
-		if (authenticationExpired) syncQueued = true;
-		const message = getGuestbookErrorMessage(error);
-		if (message && !authenticationExpired) syncError = message;
-	} finally {
-		if (dataController === controller) {
-			loadingOlder = false;
-			finishDataRequest(controller);
-		}
-	}
-}
-
-function startPolling() {
-	if (pollTimer) window.clearInterval(pollTimer);
-	pollTimer = undefined;
-	if (document.visibilityState !== "visible" || !navigator.onLine) return;
-	pollTimer = window.setInterval(() => {
-		if (document.visibilityState === "visible" && navigator.onLine) {
-			void syncLatest();
-		}
-	}, POLL_INTERVAL);
-}
-
 function handleVisibilityChange() {
-	if (document.visibilityState === "visible") {
-		queueLatestSync();
-		startPolling();
-		return;
+	// 兜底：首载在后台标签页失败/未完成时，恢复可见后补跑一次；后续刷新一律手动
+	if (document.visibilityState !== "visible") return;
+	if (!initialLoadQueued && !lastSyncedAt && !initialLoading) {
+		initialLoadQueued = true;
+		void loadInitial();
 	}
-	if (pollTimer) window.clearInterval(pollTimer);
-	pollTimer = undefined;
 }
 
 function handleOnline() {
 	isOffline = false;
-	queueLatestSync();
-	startPolling();
+	syncError = "";
 }
 
 function handleOffline() {
 	isOffline = true;
 	syncError = i18n(I18nKey.gbNetworkDisconnected);
-	if (pollTimer) window.clearInterval(pollTimer);
-	pollTimer = undefined;
 	dataController?.abort();
 }
 
 function isNearBottom(): boolean {
-	if (!messageList) return true;
-	return (
-		messageList.scrollHeight -
-			messageList.scrollTop -
-			messageList.clientHeight <
-		120
-	);
+	const doc = document.documentElement;
+	return doc.scrollHeight - window.scrollY - doc.clientHeight < 120;
 }
 
 function scrollToBottom(smooth = true) {
-	if (!messageList) return;
 	const reduceMotion = window.matchMedia(
 		"(prefers-reduced-motion: reduce)",
 	).matches;
-	messageList.scrollTo({
-		top: messageList.scrollHeight,
-		behavior: smooth && !reduceMotion ? "smooth" : "auto",
+	window.scrollTo({
+		top: document.documentElement.scrollHeight,
+		behavior: smooth && !reduceMotion ? "smooth" : "instant",
 	});
 	newMessageCount = 0;
 	showScrollToBottom = false;
+}
+
+// 本地展开更早的消息：数据已经全量在手，不再发请求；补回顶部高度后按锚点复位滚动
+async function revealOlderMessages() {
+	const anchorFromBottom =
+		document.documentElement.scrollHeight - window.scrollY;
+	visibleCount += VISIBLE_WINDOW;
+	await tick();
+	window.scrollTo({
+		top: document.documentElement.scrollHeight - anchorFromBottom,
+		behavior: "instant",
+	});
 }
 
 function preserveInitialBottomWhileMediaLoads() {
@@ -590,12 +606,19 @@ function preserveInitialBottomWhileMediaLoads() {
 	initialMediaCleanup = cleanup;
 }
 
-function handleMessageScroll() {
-	if (!messageList) return;
-	if (messageList.scrollTop < 72 && hasMore) void loadOlder();
+function handleWindowScroll() {
 	const nearBottom = isNearBottom();
 	showScrollToBottom = !nearBottom;
 	if (nearBottom) newMessageCount = 0;
+}
+
+function handleMobileBack() {
+	navigateToPage(url("/"));
+}
+
+function handleMobileMenu() {
+	// 本页移动端隐藏了底部 dock，汉堡按钮复用导航栏抽屉的既有入口
+	document.getElementById("nav-menu-switch")?.click();
 }
 
 function formatMessageTime(value: number): string {
@@ -606,22 +629,6 @@ function formatMessageTime(value: number): string {
 		minute: "2-digit",
 		hour12: false,
 	}).format(value);
-}
-
-function formatSyncStatus(): string {
-	if (isOffline) return i18n(I18nKey.gbSyncOffline);
-	if (syncing) return i18n(I18nKey.gbSyncSyncing);
-	if (syncError) return i18n(I18nKey.gbSyncFailed);
-	if (!lastSyncedAt) return i18n(I18nKey.gbSyncWaiting);
-	return i18n(I18nKey.gbSyncedAt).replace(
-		"{time}",
-		new Intl.DateTimeFormat("zh-CN", {
-			hour: "2-digit",
-			minute: "2-digit",
-			second: "2-digit",
-			hour12: false,
-		}).format(lastSyncedAt),
-	);
 }
 
 function dateKey(value: number): string {
@@ -645,8 +652,8 @@ function dateLabel(value: number): string {
 function shouldShowDate(index: number): boolean {
 	return (
 		index === 0 ||
-		dateKey(messages[index - 1].createdAt) !==
-			dateKey(messages[index].createdAt)
+		dateKey(visibleMessages[index - 1].createdAt) !==
+			dateKey(visibleMessages[index].createdAt)
 	);
 }
 
@@ -656,13 +663,14 @@ function selectReply(message: GuestbookMessage) {
 
 async function jumpToQuotedMessage(message: GuestbookMessage) {
 	if (!message.replyToId) return;
-	let target = messages.find((candidate) => candidate.id === message.replyToId);
-
-	while (!target && hasMore && !loadingOlder) {
-		await loadOlder();
-		target = messages.find((candidate) => candidate.id === message.replyToId);
+	const targetIndex = messages.findIndex(
+		(candidate) => candidate.id === message.replyToId,
+	);
+	// 目标可能在显示窗口之外，先把它纳入窗口再定位，否则拿不到节点
+	if (targetIndex > -1 && messages.length - targetIndex > visibleCount) {
+		visibleCount = messages.length - targetIndex;
+		await tick();
 	}
-
 	const element = document.getElementById(
 		`guestbook-message-${message.replyToId}`,
 	);
@@ -745,11 +753,12 @@ async function sendMessage(
 		nick: authUser?.display_name || profile.nick || i18n(I18nKey.gbVisitor),
 		avatar: authUser?.avatar || "",
 		link: authUser?.url || profile.link.trim() || undefined,
-		body: target ? `@${target.nick} ${content}` : content,
+		body: content,
 		createdAt: Date.now(),
 		isAdmin: false,
 		replyToId: target?.id,
 		replyToNick: target?.nick,
+		replyTargetId: target?.id,
 		localState: "sending",
 	};
 
@@ -770,11 +779,13 @@ async function sendMessage(
 			token: authUser?.token,
 			comment: {
 				nick: authUser?.display_name || profile.nick.trim(),
-				mail: authUser?.email || profile.mail.trim() || undefined,
+				// 必须下发空串而不是 undefined：服务端 gravatar 模板对 null 跑 trim 会 500
+				mail: authUser?.email || profile.mail.trim() || "",
 				link: authUser?.url || profile.link.trim() || undefined,
-				comment: buildGuestbookMessageBody(content, target),
+				comment: content,
 				ua: navigator.userAgent,
 				url: CHANNEL_PATH,
+				...buildGuestbookReplyFields(target),
 			},
 		});
 
@@ -786,7 +797,6 @@ async function sendMessage(
 		messages = mergeGuestbookMessages(messages, [
 			normalizeGuestbookComment(response.data),
 		]);
-		totalCount += 1;
 		initialError = "";
 		syncError = "";
 		lastSyncedAt = Date.now();
@@ -807,16 +817,11 @@ async function sendMessage(
 }
 
 async function retryMessage(message: GuestbookMessage) {
-	const target = message.replyToId
-		? (messages.find((candidate) => candidate.id === message.replyToId) ?? null)
+	const retryTargetId = message.replyTargetId;
+	replyTarget = retryTargetId
+		? (messages.find((candidate) => candidate.id === retryTargetId) ?? null)
 		: null;
-	replyTarget = target;
-	const prefix = target ? `@${target.nick} ` : "";
-	const content =
-		prefix && message.body.startsWith(prefix)
-			? message.body.slice(prefix.length)
-			: message.body;
-	await sendMessage(message.id, undefined, content);
+	await sendMessage(message.id, undefined, message.body);
 }
 
 function discardMessage(message: GuestbookMessage) {
@@ -911,7 +916,6 @@ async function confirmDeleteMessage() {
 			objectId: target.objectId,
 		});
 		messages = messages.filter((message) => message.id !== target.id);
-		totalCount = Math.max(0, totalCount - 1);
 		if (replyTarget?.id === target.id) replyTarget = null;
 		if (editingMessageId === target.id) {
 			editingMessageId = null;
@@ -980,11 +984,8 @@ async function initializeGuestbook(returnedToken: string | null) {
 	if (isOffline) {
 		initialLoading = false;
 		initialError = i18n(I18nKey.gbOfflineInitial);
-	} else if (document.visibilityState === "visible") {
-		await loadInitial();
 	} else {
-		initialLoading = false;
-		initialError = i18n(I18nKey.gbHiddenUntilVisible);
+		await loadInitial();
 	}
 }
 
@@ -996,6 +997,8 @@ function handleLogout() {
 function handleProfileChange(nextProfile: GuestbookProfile) {
 	profile = nextProfile;
 	writeStoredValue(localStorage, PROFILE_STORAGE_KEY, nextProfile);
+	// 同步给文章评论区的 Waline 评论框，避免两边资料各写各的
+	writeStoredValue(localStorage, WALINE_PROFILE_STORAGE_KEY, nextProfile);
 	composerError = "";
 }
 
@@ -1005,26 +1008,54 @@ function handleDraftChange(nextDraft: string) {
 	composerError = "";
 }
 
+function handleAuthStorageChange(event: StorageEvent) {
+	if (event.key !== AUTH_STORAGE_KEY) return;
+	const nextUser = readAuthentication();
+	if (
+		nextUser?.token === authUser?.token &&
+		nextUser?.objectId === authUser?.objectId
+	) {
+		return;
+	}
+	authUser = nextUser;
+	composerError = "";
+	queueLatestSync();
+}
+
+let initialLoadQueued = false;
+
 onMount(() => {
 	const storedProfile = readStoredValue<unknown>(
 		localStorage,
 		PROFILE_STORAGE_KEY,
 	);
-	if (isProfile(storedProfile)) profile = storedProfile;
-	if (loginMode === "disable") clearAuthentication();
-	else authUser = readAuthentication();
+	const walineProfile = readStoredValue<unknown>(
+		localStorage,
+		WALINE_PROFILE_STORAGE_KEY,
+	);
+	// 文章评论区填写过资料时以它为准，让留言板直接显示同一昵称/邮箱/网址
+	const initialProfile =
+		isProfile(walineProfile) && walineProfile.nick.trim()
+			? walineProfile
+			: isProfile(storedProfile)
+				? storedProfile
+				: null;
+	if (initialProfile) {
+		profile = initialProfile;
+		writeStoredValue(localStorage, PROFILE_STORAGE_KEY, initialProfile);
+		writeStoredValue(localStorage, WALINE_PROFILE_STORAGE_KEY, initialProfile);
+	}
+	authUser = loginMode === "disable" ? null : readAuthentication();
 	draft = readStoredString(localStorage, DRAFT_STORAGE_KEY);
 	isOffline = !navigator.onLine;
 	const returnedToken = new URL(window.location.href).searchParams.get("token");
 	void initializeGuestbook(returnedToken);
-	if (announcements[0]) void openAnnouncement(announcements[0]);
-	startPolling();
 	document.addEventListener("visibilitychange", handleVisibilityChange);
 	window.addEventListener("online", handleOnline);
 	window.addEventListener("offline", handleOffline);
+	window.addEventListener("storage", handleAuthStorageChange);
 
 	return () => {
-		if (pollTimer) window.clearInterval(pollTimer);
 		dataController?.abort();
 		initialMediaCleanup?.();
 		if (announcementDialog?.open) announcementDialog.close();
@@ -1033,109 +1064,37 @@ onMount(() => {
 		document.removeEventListener("visibilitychange", handleVisibilityChange);
 		window.removeEventListener("online", handleOnline);
 		window.removeEventListener("offline", handleOffline);
+		window.removeEventListener("storage", handleAuthStorageChange);
 	};
 });
 </script>
 
-<svelte:window onkeydown={handleChatKeydown} />
+<svelte:window onscroll={handleWindowScroll} onresize={handleWindowScroll} />
 
 <section class="guestbook-chat" aria-label={i18n(I18nKey.gbTitle)}>
-	<header class="guestbook-chat__header">
-		<div class="guestbook-chat__channel">
-			<button
-				class:is-syncing={syncing}
-				class="guestbook-chat__mobile-channel-refresh"
-				type="button"
-				onclick={() => void syncLatest()}
-				disabled={syncing || initialLoading || isOffline}
-				aria-label={syncing
-					? i18n(I18nKey.gbRefreshingAria)
-					: i18n(I18nKey.gbRefreshAria)}
-				aria-busy={syncing}
-			>
-				<span>{i18n(I18nKey.gbTitle)}</span>
-				<span class:is-visible={syncing} class="guestbook-chat__mobile-refresh-icon">
-					<RefreshCw size={15} aria-hidden="true" />
-				</span>
-			</button>
-			<div class="guestbook-chat__desktop-channel-details">
-				<div class="guestbook-chat__title-row">
-					<h2>{i18n(I18nKey.gbTitle)}</h2>
-					<span>
-						· {i18n(I18nKey.gbMessageCount).replace(
-							"{count}",
-							initialLoading ? "--" : String(totalCount),
-						)}
-					</span>
-					<div class="guestbook-chat__sync">
-						<div
-							class:is-failed={Boolean(syncError)}
-							class="guestbook-chat__status"
-							aria-live="polite"
-						>
-							<span class:is-offline={isOffline}></span>
-							{formatSyncStatus()} {i18n(I18nKey.gbSyncIntervalSuffix)}
-						</div>
-						<button
-							class:is-syncing={syncing} class="guestbook-chat__refresh"
-							type="button"
-							onclick={() => void syncLatest()}
-							disabled={syncing || initialLoading || isOffline}
-							aria-label={i18n(I18nKey.gbRefreshNowAria)}
-							title={i18n(I18nKey.gbRefreshNowTitle)}
-						>
-							<RefreshCw size={17} aria-hidden="true" />
-						</button>
-					</div>
-				</div>
-			</div>
-		</div>
-
-		<div class="guestbook-chat__actions">
-			<button
-				class="guestbook-chat__sidebar-toggle"
-				type="button"
-				onclick={() => (sidebarOpen = !sidebarOpen)}
-				aria-expanded={sidebarOpen}
-				aria-controls="guestbook-chat-sidebar"
-				title={i18n(I18nKey.gbMembers)}
-			>
-				<Users size={18} aria-hidden="true" />
-				<span>{chatMembers.length}</span>
-			</button>
-		</div>
+	<header class="guestbook-chat__mobile-bar">
+		<button
+			class="guestbook-chat__mobile-action"
+			type="button"
+			onclick={handleMobileBack}
+			aria-label={i18n(I18nKey.backToHome)}
+			title={i18n(I18nKey.backToHome)}
+		>
+			<ArrowLeft size={20} aria-hidden="true" />
+		</button>
+		<button
+			class="guestbook-chat__mobile-action"
+			type="button"
+			onclick={handleMobileMenu}
+			aria-label={i18n(I18nKey.menu)}
+			title={i18n(I18nKey.menu)}
+		>
+			<Menu size={20} aria-hidden="true" />
+		</button>
 	</header>
 
-	<div
-		class:has-announcement-bar={announcementBarVisible && announcements.length > 0}
-		class="guestbook-chat__workspace"
-	>
+	<div class="guestbook-chat__workspace">
 		<div class="guestbook-chat__conversation">
-			{#if announcementBarVisible && announcements.length > 0}
-				<aside class="guestbook-chat__announcement-bar" aria-label={i18n(I18nKey.announcement)}>
-					<div class="guestbook-chat__announcement-bar-label">
-						<Bell size={16} aria-hidden="true" />
-						<strong>{i18n(I18nKey.announcement)}</strong>
-					</div>
-					<div class="guestbook-chat__announcement-bar-items">
-						{#each announcements as announcement}
-							<button type="button" onclick={() => void openAnnouncement(announcement)}>
-								{announcement.title}
-							</button>
-						{/each}
-					</div>
-					<button
-						class="guestbook-chat__announcement-bar-close"
-						type="button"
-						onclick={() => (announcementBarVisible = false)}
-						aria-label={i18n(I18nKey.gbCloseAnnouncement)}
-						title={i18n(I18nKey.gbCloseAnnouncement)}
-					>
-						<X size={17} aria-hidden="true" />
-					</button>
-				</aside>
-			{/if}
-
 			{#if initialLoading}
 				<div
 					class="guestbook-chat__loading"
@@ -1166,28 +1125,20 @@ onMount(() => {
 				<div
 					class="guestbook-chat__messages custom-scrollbar"
 					bind:this={messageList}
-					onscroll={handleMessageScroll}
 					aria-live="polite"
 					aria-relevant="additions"
 				>
-					<div class="guestbook-chat__history">
-						{#if hasMore}
-							<button
-								type="button"
-								onclick={() => void loadOlder()}
-								disabled={loadingOlder}
-							>
-								{#if loadingOlder}
-									<LoaderCircle class="is-spinning" size={15} aria-hidden="true" />
-								{/if}
-								{loadingOlder
-									? i18n(I18nKey.gbLoadingOlder)
-									: i18n(I18nKey.gbLoadOlder)}
-							</button>
-						{:else if messages.length > 0}
-							<span>{i18n(I18nKey.gbNoMoreMessages)}</span>
-						{/if}
-					</div>
+					{#if hiddenMessageCount > 0}
+						<button
+							class="guestbook-chat__reveal-older"
+							type="button"
+							onclick={() => void revealOlderMessages()}
+						>
+							<ChevronUp size={15} aria-hidden="true" />{i18n(
+								I18nKey.gbShowOlder
+							).replace("{count}", String(hiddenMessageCount))}
+						</button>
+					{/if}
 
 					{#if messages.length === 0}
 						<div class="guestbook-chat__empty">
@@ -1197,7 +1148,7 @@ onMount(() => {
 						</div>
 					{/if}
 
-					{#each messages as message, index (message.id)}
+					{#each visibleMessages as message, index (message.id)}
 						{#if shouldShowDate(index)}
 							<div class="guestbook-chat__date">
 								<span>{dateLabel(message.createdAt)}</span>
@@ -1206,6 +1157,7 @@ onMount(() => {
 
 						<GuestbookChatMessage
 							{message}
+							{showFingerprint}
 							referencedMessage={message.replyToId
 								? messages.find((candidate) => candidate.id === message.replyToId)
 								: undefined}
@@ -1247,7 +1199,7 @@ onMount(() => {
 								)
 							: i18n(I18nKey.gbBackToBottom)}
 					>
-						<ChevronDown size={20} aria-hidden="true" />
+						<ArrowDown size={20} aria-hidden="true" />
 					</button>
 				{/if}
 
@@ -1279,86 +1231,90 @@ onMount(() => {
 				onSend={(content, attachment) =>
 					sendMessage(undefined, attachment, content)}
 					onToolError={(message) => (composerError = message)}
-				/>
+				>
+					<button
+						class="guestbook-chat__dock-chip"
+						type="button"
+						onclick={() => void openNotice()}
+						aria-label={i18n(I18nKey.announcement)}
+						data-tooltip={i18n(I18nKey.announcement)}
+					>
+						<Bell size={20} aria-hidden="true" />
+						{#if announcements.length > 0}
+							<span class="guestbook-chat__dock-chip-dot" aria-hidden="true"></span>
+						{/if}
+					</button>
+					<button
+						class="guestbook-chat__dock-chip"
+						type="button"
+						onclick={() => (showFingerprint = !showFingerprint)}
+						aria-label={fingerprintLabel}
+						aria-pressed={showFingerprint}
+						data-tooltip={fingerprintLabel}
+					>
+						{#if showFingerprint}
+							<Fingerprint size={20} aria-hidden="true" />
+						{:else}
+							<EyeOff size={20} aria-hidden="true" />
+						{/if}
+					</button>
+					<button
+						class="guestbook-chat__dock-chip"
+						type="button"
+						onclick={() => void syncLatest()}
+						disabled={syncing || initialLoading}
+						aria-label={i18n(I18nKey.gbRefreshNowAria)}
+						data-tooltip={i18n(I18nKey.gbRefreshNowTitle)}
+					>
+						{#if syncing}
+							<LoaderCircle class="is-spinning" size={20} aria-hidden="true" />
+						{:else}
+							<RefreshCw size={20} aria-hidden="true" />
+						{/if}
+					</button>
+				</GuestbookChatComposer>
 			</div>
 		</div>
 
-		{#if sidebarOpen}
-			<button
-				class="guestbook-chat__sidebar-overlay"
-				type="button"
-				onclick={() => (sidebarOpen = false)}
-				aria-label={i18n(I18nKey.gbCloseMembers)}
-			></button>
-		{/if}
+	</div>
 
-		<aside
-			id="guestbook-chat-sidebar"
-			class:is-open={sidebarOpen}
-			class="guestbook-chat__sidebar"
-			aria-label={i18n(I18nKey.gbMembers)}
-		>
-			<div class="guestbook-chat__sidebar-heading">
-				<strong>{i18n(I18nKey.gbMembers)}</strong>
+	<dialog
+		bind:this={noticeDialog}
+		class="privacy-modal guestbook-notice-modal"
+		aria-labelledby="guestbook-notice-title"
+		onclose={() => (document.body.style.overflow = "")}
+		oncancel={(event) => {
+			event.preventDefault();
+			closeNotice();
+		}}
+	>
+		<div class="privacy-overlay" onclick={closeNotice}></div>
+		<div class="privacy-panel guestbook-notice-modal__panel">
+			<div class="privacy-header">
+				<h2 id="guestbook-notice-title" class="privacy-title">
+					{i18n(I18nKey.announcement)}
+				</h2>
 				<button
+					class="privacy-close"
 					type="button"
-					onclick={() => (sidebarOpen = false)}
-					aria-label={i18n(I18nKey.gbCloseMembers)}
+					onclick={closeNotice}
+					aria-label={i18n(I18nKey.announcement)}
 				>
-					<X size={18} aria-hidden="true" />
+					<X size={20} aria-hidden="true" />
 				</button>
 			</div>
-
-			<section class="guestbook-chat__members" aria-label={i18n(I18nKey.gbMembersListAria)}>
-				<div class="guestbook-chat__member-list custom-scrollbar">
-					{#each [
-						{ title: i18n(I18nKey.gbAdmin), members: stationMembers },
-						{ title: i18n(I18nKey.gbMembers), members: guestMembers },
-					] as group (group.title)}
-						<div class="guestbook-chat__member-group">
-							<div class="guestbook-chat__member-group-title">
-								<strong>{group.title}</strong>
-								<span aria-label={i18n(I18nKey.gbMemberCountAria).replace("{count}", String(group.members.length))}>— {group.members.length}</span>
-							</div>
-
-							<div class="guestbook-chat__member-group-list">
-								{#each group.members as member (`${member.nick}-${member.avatar}`)}
-									{#if member.link}
-										<a
-											class="guestbook-chat__member"
-											href={member.link}
-											target="_blank"
-											rel="nofollow noopener noreferrer"
-										>
-											<span class="guestbook-chat__member-avatar">
-												<span>{getGuestbookInitials(member.nick)}</span>
-												{#if member.avatar}<img src={member.avatar} alt="" loading="lazy" />{/if}
-											</span>
-											<span class="guestbook-chat__member-identity">
-												{#if member.label}<small>{member.label}</small>{/if}
-												<span class="guestbook-chat__member-name">{member.nick}</span>
-											</span>
-										</a>
-									{:else}
-										<div class="guestbook-chat__member">
-											<span class="guestbook-chat__member-avatar">
-												<span>{getGuestbookInitials(member.nick)}</span>
-												{#if member.avatar}<img src={member.avatar} alt="" loading="lazy" />{/if}
-											</span>
-											<span class="guestbook-chat__member-identity">
-												{#if member.label}<small>{member.label}</small>{/if}
-												<span class="guestbook-chat__member-name">{member.nick}</span>
-											</span>
-										</div>
-									{/if}
-								{/each}
-							</div>
-						</div>
-					{/each}
-				</div>
-			</section>
-		</aside>
-	</div>
+			<div class="privacy-body guestbook-notice-modal__body">
+				{#each announcements as announcement (announcement.id)}
+					<button
+						type="button"
+						onclick={() => void openAnnouncementFromNotice(announcement)}
+					>
+						{announcement.title}
+					</button>
+				{/each}
+			</div>
+		</div>
+	</dialog>
 
 	<dialog
 		bind:this={announcementDialog}

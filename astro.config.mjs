@@ -1,17 +1,16 @@
 import sitemap from "@astrojs/sitemap";
-import { writingDevApi } from './src/lib/writing-dev-api.mjs';
-import { pagefindDev } from './src/lib/pagefind-dev.mjs';
 import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { setMaxListeners } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
-import matter from "./api/_lib/safe-matter.mjs";
+import matter from "gray-matter";
 import { pluginCollapsibleSections } from "@expressive-code/plugin-collapsible-sections";
 import { pluginLineNumbers } from "@expressive-code/plugin-line-numbers";
 import swup from "@swup/astro";
 import { defineConfig } from "astro/config";
 import expressiveCode from "astro-expressive-code";
+import icon from "astro-icon";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeComponents from "rehype-components"; /* Render the custom directive content */
 import rehypeKatex from "rehype-katex";
@@ -39,43 +38,8 @@ import { rehypeDiagramPanZoom } from "./src/plugins/rehype-diagram-panzoom.mjs";
 import { rehypeMermaid } from "./src/plugins/rehype-mermaid.mjs";
 import { rehypePlantuml } from "./src/plugins/rehype-plantuml.mjs";
 import { parseDirectiveNode } from "./src/plugins/remark-directive-rehype.js";
-
-// astro.config.mjs 的模块上下文不会自动加载 .env 文件（pnpm 下也无法直接 import vite
-// 的 loadEnv），这里按 Vite 的优先级手动并入 process.env，供 writing-server.mjs
-// 解析 WRITING_PASSWORD / WRITING_PASSWORD_HASH / GITHUB_TOKEN 等；系统环境变量优先
-{
-	const mode = process.env.NODE_ENV ?? "development";
-	const envFiles = [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`];
-	const fromFiles = {};
-	for (const file of envFiles) {
-		const full = path.resolve(file);
-		if (!fs.existsSync(full)) continue;
-		for (const line of fs.readFileSync(full, "utf8").split(/\r?\n/)) {
-			const m = line.match(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/);
-			if (!m || line.trimStart().startsWith("#")) continue;
-			let value = m[2];
-			if (
-				(value.startsWith('"') && value.endsWith('"')) ||
-				(value.startsWith("'") && value.endsWith("'"))
-			) {
-				value = value.slice(1, -1);
-			}
-			fromFiles[m[1]] = value;
-		}
-	}
-	// Vite 热重启复用同一进程，上次注入的值会残留在 process.env 里，
-	// 先清掉再合并，保证修改 .env 后热重启即可生效，无需重启进程
-	const injected = (globalThis.__writingDotenvKeys ??= new Set());
-	for (const key of injected) delete process.env[key];
-	injected.clear();
-	for (const [key, value] of Object.entries(fromFiles)) {
-		if (!(key in process.env)) {
-			process.env[key] = value;
-			injected.add(key);
-		}
-	}
-}
 import { remarkExcerpt } from "./src/plugins/remark-excerpt.js";
+import { remarkMdxDirectiveComponents } from "./src/plugins/remark-mdx-directive-components.js";
 import { remarkMermaid } from "./src/plugins/remark-mermaid.js";
 import { remarkPlantuml } from "./src/plugins/remark-plantuml.js";
 import { remarkReadingTime } from "./src/plugins/remark-reading-time.mjs";
@@ -96,11 +60,11 @@ const postsDir = path.resolve("./src/content/posts");
 const postLastmodCache = new Map();
 function getPostLastmod(postId) {
 	if (postLastmodCache.has(postId)) return postLastmodCache.get(postId);
-	const filePath = ["md", "mdx"].map((extension) => path.join(postsDir, `${postId}.${extension}`)).find((file) => fs.existsSync(file));
+	const filePath = path.join(postsDir, `${postId}.md`);
 	let lastmod = null;
-	if (filePath) {
+	if (fs.existsSync(filePath)) {
 		try {
-			const { data } = matter(fs.readFileSync(filePath, "utf8"));
+			const { data } = matter.read(filePath);
 			lastmod = data.updated || data.published || null;
 		} catch {
 			// frontmatter 解析失败时返回 null
@@ -110,31 +74,17 @@ function getPostLastmod(postId) {
 	return lastmod;
 }
 
-/**
- * 写作页（/writing/）的本地写作 API —— 仅在 `astro dev` 时存在。
- *
- * 前端提交文章元信息 + Markdown，这里做校验后用 gray-matter 生成 frontmatter
- * 并写入 src/content/posts/（文件名与路径校验规则与 scripts/new-post.js 一致），
- * Astro 检测到新文件后热更新，文章立即出现在站上。
- *
- * POST /api/writing/auth/：登录接口，服务端校验密码后签发 HMAC 会话 token，
- * 与线上 api/writing/[[...path]].js（Vercel Function）保持同一契约，前端据此
- * 自适应本地/线上模式（线上保存/上传即经 GitHub Contents API 提交并触发重新构建）。
- * 鉴权/会话辅助逻辑在 src/lib/writing-server.mjs（与线上函数内的内联副本同步）。
- *
- * 安全：会话使用 HttpOnly Cookie，写请求检查同源，文章使用版本号防止覆盖。
- */
-
 // https://astro.build/config
 export default defineConfig({
 	site: siteConfig.site_url,
 
 	base: "/",
 	trailingSlash: "always",
+
 	// 图像优化配置
 	image: {
-		// 全局响应式布局
-		layout: "constrained",
+		// 正文图片只输出单图，不生成响应式多档；组件需要时自行传 widths
+		layout: "none",
 	},
 
 	integrations: [
@@ -143,8 +93,8 @@ export default defineConfig({
 			animationClass: "transition-swup-",
 			containers: [
 				"#swup-container",
-				// 侧边栏容器不再参与 Swup 交换：内容页面无关、常驻 DOM，
-				// 布局切换由 #main-grid[data-sidebar-position] 的 CSS 驱动（见 sidebar-layout.css）
+				"#left-sidebar-dynamic",
+				"#right-sidebar-dynamic",
 			],
 			smoothScrolling: false,
 			cache: true,
@@ -159,6 +109,9 @@ export default defineConfig({
 			skipPopStateHandling: (event) => {
 				return event.state?.url?.includes("#");
 			},
+		}),
+		icon({
+			// 不使用 include，让 astro-icon 自动从 Iconify 包加载图标
 		}),
 		expressiveCode({
 			themes: [expressiveCodeConfig.darkTheme, expressiveCodeConfig.lightTheme],
@@ -243,10 +196,6 @@ export default defineConfig({
 				if (pathname === "/search/") {
 					return false;
 				}
-				// 写作页是站长的私人工具，无论开关状态都不进 sitemap
-				if (pathname === "/writing/" || pathname === "/admin/") {
-					return false;
-				}
 				// 文档列表页及其分页（/list/、/list/2/ …）
 				if (pathname.startsWith("/list/") && !siteConfig.pages.postList) {
 					return false;
@@ -263,9 +212,6 @@ export default defineConfig({
 				if (pathname === "/gallery/" && !siteConfig.pages.gallery) {
 					return false;
 				}
-				if (pathname === "/music/" && !siteConfig.pages.music) {
-					return false;
-				}
 				if (pathname === "/archive/" && !siteConfig.pages.archive) {
 					return false;
 				}
@@ -279,7 +225,7 @@ export default defineConfig({
 					return false;
 				}
 
-				return true;
+			return true;
 			},
 			serialize: (item) => {
 				const pathname = new URL(item.url).pathname;
@@ -290,14 +236,18 @@ export default defineConfig({
 					item.changefreq = "weekly";
 				} else if (pathname.startsWith("/posts/")) {
 					// 文章页：高优先级，基于 frontmatter 的 updated/published 设置 lastmod
-					const postId = pathname.replace(/^\/posts\//, "").replace(/\/$/, "");
+					const postId = pathname
+						.replace(/^\/posts\//, "")
+						.replace(/\/$/, "");
 					const lastmod = getPostLastmod(postId);
 					if (lastmod) {
 						item.lastmod = new Date(lastmod).toISOString();
 					}
 					item.priority = 0.8;
 					item.changefreq = "monthly";
-				} else if (["/archive/", "/categories/", "/tags/"].includes(pathname)) {
+				} else if (
+					["/archive/", "/categories/", "/tags/"].includes(pathname)
+				) {
 					// 归档/分类/标签列表页：中优先级，有新文章时会更新
 					item.priority = 0.6;
 					item.changefreq = "weekly";
@@ -322,6 +272,7 @@ export default defineConfig({
 				remarkExcerpt,
 				remarkDirective,
 				remarkSectionize,
+				remarkMdxDirectiveComponents,
 				parseDirectiveNode,
 				remarkMermaid,
 				[remarkPlantuml, plantumlConfig],
@@ -369,14 +320,14 @@ export default defineConfig({
 					},
 				],
 			],
+			remarkRehype: {
+				footnoteLabel: i18n(I18nKey.footnotes),
+				footnoteLabelTagName: "h2",
+			},
 		}),
 	},
 	vite: {
-		plugins: [
-			tailwindcss(),
-			writingDevApi(),
-			pagefindDev(),
-		],
+		plugins: [tailwindcss()],
 		server: {
 			watch: {
 				ignored: ["**/package/**", "**/Firefly-docs/**"],
@@ -405,13 +356,16 @@ export default defineConfig({
 						if (id.includes("node_modules")) {
 							if (id.includes("katex")) return "vendor-katex";
 							if (id.includes("mermaid")) return "vendor-mermaid";
-							if (id.includes("pixi") || id.includes("live2d"))
-								return "vendor-live2d";
+							if (id.includes("pixi") || id.includes("live2d")) return "vendor-live2d";
 							if (id.includes("gsap")) return "vendor-gsap";
 						}
-						if (id.includes("Guestbook")) return "vendor-guestbook";
-						if (id.includes("WritingStudio")) return "vendor-writer";
-						if (id.includes("CalendarGrid")) return "vendor-calendar";
+						// swup-lifecycle 没有任何运行时依赖，却被 40+ 个页面孤岛脚本引用。
+						// 显式切成小块，避免它被别的分组顺手卷走。
+						if (id.includes("/src/utils/swup-lifecycle")) return "shared-lifecycle";
+						// 不要再给 Guestbook 单独分组：分组会把它的依赖（navigation-utils、
+						// url-utils、i18n、Svelte 运行时）一起卷进来，而首页脚本也引这些模块，
+						// 结果每个页面都要先下载整份留言页代码（约 350KB）。
+						// 留言页的代码交给 Rollup 自然切分即可。
 					},
 				},
 				onwarn(warning, warn) {

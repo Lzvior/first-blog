@@ -1,97 +1,21 @@
 ---
 import Icon from "@components/common/Icon.astro";
-import CalendarWidget from "@/components/controls/CalendarWidget.astro";
 /**
  * 极简悬浮坞 — 替代原 FloatingControls。
  * 桌面端工具默认常驻显示，重组件通过图标按钮打开抽屉。
  */
-import MusicPlayer from "@/components/features/MusicPlayer.astro";
-import { announcementConfig, siteConfig, spineModelConfig } from "@/config";
-import { musicPlayerConfig } from "@/config/musicConfig";
+import { spineModelConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
-import {
-	announcementTitle,
-	visibleAnnouncements,
-} from "@/utils/announcement-data.mjs";
-import { url } from "@/utils/url-utils";
-
-const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
-const announcements = visibleAnnouncements(announcementConfig);
-// 留言板完整页上隐藏弹窗入口，避免与页面本体重复
-const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 ---
 
 <div class="floating-dock" id="floating-dock">
 	<div class="dock-buttons">
-		{musicPlayerConfig.showInNavbar !== false && (
-			<button class="dock-btn dock-btn-music" id="dock-music-btn" aria-label={i18n(I18nKey.music)} type="button" data-tooltip={i18n(I18nKey.music)}>
-				<span class="dock-btn-icon"><Icon name="material-symbols:music-note-rounded" class="text-3xl" /></span>
-				<span class="dock-btn-label">{i18n(I18nKey.music)}</span>
-			</button>
-		)}
-
-		{siteConfig.pages.guestbook && (
-			<button
-				class={`dock-btn dock-btn-guestbook${isGuestbookPage ? " hide" : ""}`}
-				id="dock-guestbook-btn"
-				aria-label={i18n(I18nKey.guestbook)}
-				aria-hidden={isGuestbookPage ? "true" : "false"}
-				tabindex={isGuestbookPage ? -1 : 0}
-				type="button"
-				data-tooltip={i18n(I18nKey.guestbook)}
-			>
-				<span class="dock-btn-icon"><Icon name="material-symbols:edit-note" class="text-3xl" /></span>
-				<span class="dock-btn-label">{i18n(I18nKey.guestbook)}</span>
-			</button>
-		)}
-
-		{announcements.length > 0 && (
-			<button
-				class={`dock-btn dock-btn-announcement${isHomePath ? "" : " hide"}`}
-				id="dock-announcement-btn"
-				aria-label={i18n(I18nKey.announcement)}
-				aria-hidden={isHomePath ? "false" : "true"}
-				tabindex={isHomePath ? 0 : -1}
-				type="button"
-				data-tooltip={i18n(I18nKey.announcement)}
-			>
-				<span class="dock-btn-icon"><Icon name="material-symbols:notifications-outline-rounded" class="text-3xl" /></span>
-				<span class="dock-btn-label">{i18n(I18nKey.announcement)}</span>
-			</button>
-		)}
-
-		<button class="dock-btn" id="dock-theme-btn" aria-label={i18n(I18nKey.switchToDark)} type="button" data-tooltip={i18n(I18nKey.switchToDark)} data-theme-state="light">
-			<span class="dock-btn-icon">
-				<Icon name="material-symbols:wb-sunny-outline-rounded" class="text-3xl dock-theme-icon-light" />
-				<Icon name="material-symbols:dark-mode-outline-rounded" class="text-3xl dock-theme-icon-dark hidden" />
-			</span>
-			<span class="dock-btn-label dock-theme-label-light">{i18n(I18nKey.switchToDark)}</span>
-			<span class="dock-btn-label dock-theme-label-dark hidden">{i18n(I18nKey.switchToLight)}</span>
+		<!-- 目录入口：仅文章详情且宽屏（≥96rem）已有右侧大纲栏时隐藏，见 updatePathDependent -->
+		<button class="dock-btn dock-btn-toc hide" id="dock-toc-btn" aria-label={i18n(I18nKey.tableOfContents)} aria-hidden="true" tabindex="-1" type="button" data-tooltip={i18n(I18nKey.tableOfContents)}>
+			<span class="dock-btn-icon"><Icon name="material-symbols:format-list-bulleted" class="text-3xl" /></span>
+			<span class="dock-btn-label">{i18n(I18nKey.tableOfContents)}</span>
 		</button>
-
-		<button class="dock-btn" id="dock-calendar-btn" aria-label={i18n(I18nKey.calendar)} type="button" data-tooltip={i18n(I18nKey.calendar)}>
-			<span class="dock-btn-icon"><Icon name="material-symbols:calendar-month-rounded" class="text-3xl" /></span>
-			<span class="dock-btn-label">{i18n(I18nKey.calendar)}</span>
-		</button>
-
-		{/*
-			后台入口紧跟在日历下方：同标签页普通链接，data-no-swup 跳过 Swup 局部切换，
-			让后台布局整页加载；不依赖公告是否存在。
-		*/}
-		{siteConfig.pages.writing && (
-			<a
-				class="dock-btn dock-btn-admin"
-				id="dock-admin-link"
-				href={url("/admin/")}
-				data-no-swup
-				aria-label={i18n(I18nKey.admin)}
-				data-tooltip={i18n(I18nKey.admin)}
-			>
-				<span class="dock-btn-icon"><Icon name="material-symbols:admin-panel-settings-outline-rounded" class="text-3xl" /></span>
-				<span class="dock-btn-label">{i18n(I18nKey.admin)}</span>
-			</a>
-		)}
 
 		{spineModelConfig?.enable && (
 			<button class="dock-btn" id="dock-spine-btn" aria-label={i18n(I18nKey.spineModel)} type="button" data-active="true" data-tooltip={i18n(I18nKey.spineModel)}>
@@ -114,45 +38,23 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 
 {/* 抽屉容器 */}
 
-{announcements.length > 0 && (
-	<div class="dock-drawer dock-drawer-closed" id="dock-drawer-announcement">
-		<div class="dock-drawer-title">
-			<Icon name="material-symbols:notifications-outline-rounded" class="dock-drawer-title-icon" />
-			<span>{announcementTitle(announcementConfig)}</span>
-		</div>
-		<div class="dock-announcement-list">
-			{announcements.map((item) => (
-					<div class="dock-announcement-card">
-						<div class="dock-announcement-card__header">
-							<span class="dock-announcement-card__tag">{item.tag}</span>
-							<span class="dock-announcement-card__title">{item.title}</span>
-						</div>
-						<time class="dock-announcement-card__time">{item.time}</time>
-						<p class="dock-announcement-card__content">{item.content}</p>
-						{item.link && (
-							<a href={item.link} class="dock-announcement-card__link btn-line text-sm" aria-label={`${i18n(I18nKey.viewAnnouncement)}：${item.title}`}>
-								{i18n(I18nKey.viewDetails)}
-								<Icon name="fa7-solid:arrow-right" class="ml-2 text-xs" />
-							</a>
-						)}
-					</div>
-				))}
-		</div>
+<div class="dock-drawer dock-drawer-toc dock-drawer-closed" id="dock-drawer-toc">
+	<button
+		type="button"
+		class="dock-drawer-grabber"
+		id="dock-toc-grabber"
+		aria-label={i18n(I18nKey.expand)}
+		aria-expanded="false"
+	>
+		<span class="dock-drawer-grabber-bar" aria-hidden="true"></span>
+	</button>
+	<div class="dock-drawer-title">
+		<Icon name="material-symbols:format-list-bulleted" class="dock-drawer-title-icon" />
+		<span>{i18n(I18nKey.tableOfContents)}</span>
 	</div>
-)}
-
-{musicPlayerConfig.showInNavbar !== false && (
-	<div class="dock-drawer dock-drawer-closed" id="dock-drawer-music">
-		<div class="dock-drawer-title">
-			<Icon name="material-symbols:music-note-rounded" class="dock-drawer-title-icon" />
-			<span>{i18n(I18nKey.music)}</span>
-		</div>
-		<MusicPlayer lazy />
+	<div class="dock-toc-scroll toc-scroll-container">
+		<div id="dock-drawer-toc-content" class="toc-content"></div>
 	</div>
-)}
-
-<div class="dock-drawer dock-drawer-calendar dock-drawer-closed" id="dock-drawer-calendar">
-	<CalendarWidget id="desktop-calendar-widget" />
 </div>
 
 <!-- 样式已迁移至 src/styles/components/floating-dock.css -->
@@ -160,8 +62,6 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 <script>
 	import I18nKey from "@/i18n/i18nKey";
 	import { i18n } from "@/i18n/translation";
-	import { getStoredTheme, setTheme } from "@/utils/setting-utils";
-	import { requestGuestbookModalToggle } from "@/utils/guestbook-modal-controller";
 	import { definePersistentIsland, onNavigation } from "@/utils/swup-lifecycle";
 
 	// 悬浮坞在 Swup 容器之外，DOM 与监听跨导航持久存在，只需初始化一次
@@ -172,14 +72,231 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 		if (!dock) return;
 
 		const drawers: Record<string, string> = {
-			"dock-music-btn": "dock-drawer-music",
-			"dock-calendar-btn": "dock-drawer-calendar",
-			"dock-announcement-btn": "dock-drawer-announcement",
+			"dock-toc-btn": "dock-drawer-toc",
 		};
-		let preserveCalendarDrawerOnNavigation = false;
+		/* 目录抽屉：首次打开懒建 TOC，导航后销毁重建（标题集合随页面变化） */
+		let dockTocManager: { cleanup: () => void } | null = null;
+
+		const tocDrawer = document.getElementById("dock-drawer-toc");
+		const tocGrabber = document.getElementById("dock-toc-grabber") as HTMLButtonElement | null;
+		let tocExpanded = false;
+		let tocPeekHeight = 0;
+		let tocMaxHeight = 0;
+		let tocDrag: { pointerId: number; startY: number; startHeight: number; moved: boolean } | null = null;
+		let tocDragCleanup: (() => void) | null = null;
+		/** 拖拽结束后浏览器补发的 click 需要忽略；触摸端的 click 可能延迟远超过 300ms，不能按时间窗口判断。 */
+		let suppressNextTocClick = false;
+		let tocCollapseTimer = 0;
+		const handledTocClicks = new WeakSet<Event>();
+
+		const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+		function updateTocGrabber() {
+			if (!tocGrabber) return;
+			tocGrabber.setAttribute("aria-expanded", String(tocExpanded));
+			tocGrabber.setAttribute("aria-label", i18n(tocExpanded ? I18nKey.collapse : I18nKey.expand));
+		}
+
+		function measureTocHeight() {
+			if (!tocDrawer) return;
+
+			const height = tocDrawer.style.height;
+			const maxHeight = tocDrawer.style.maxHeight;
+			const transition = tocDrawer.style.transition;
+
+			tocDrawer.style.transition = "none";
+			tocDrawer.style.height = "";
+			tocDrawer.style.maxHeight = "";
+			void tocDrawer.offsetHeight;
+
+			tocPeekHeight = tocDrawer.offsetHeight;
+			const scroll = tocDrawer.querySelector<HTMLElement>(".dock-toc-scroll");
+			const extra = scroll ? Math.max(0, scroll.scrollHeight - scroll.clientHeight) : 0;
+			tocMaxHeight = Math.min(
+				tocPeekHeight + extra,
+				Math.max(tocPeekHeight, window.innerHeight * 0.92),
+			);
+
+			tocDrawer.style.height = height;
+			tocDrawer.style.maxHeight = maxHeight;
+			void tocDrawer.offsetHeight;
+			tocDrawer.style.transition = transition;
+		}
+
+		function updateTocHeight(expanded: boolean, animate = true) {
+			if (!tocDrawer) return;
+
+			window.clearTimeout(tocCollapseTimer);
+			measureTocHeight();
+			const canExpand = tocMaxHeight > tocPeekHeight + 1;
+			const nextExpanded = expanded && canExpand;
+			const start = tocDrawer.offsetHeight;
+			const target = nextExpanded ? tocMaxHeight : tocPeekHeight;
+
+			tocExpanded = nextExpanded;
+			updateTocGrabber();
+
+			if (!animate || reduceMotion() || Math.abs(target - start) < 1) {
+				tocDrawer.style.maxHeight = nextExpanded ? `${tocMaxHeight}px` : "";
+				tocDrawer.style.height = nextExpanded ? `${tocMaxHeight}px` : "";
+				return;
+			}
+
+			tocDrawer.style.maxHeight = `${tocMaxHeight}px`;
+			tocDrawer.style.height = `${start}px`;
+			void tocDrawer.offsetHeight;
+			tocDrawer.style.height = `${target}px`;
+
+			if (!nextExpanded) {
+				// 收起后交还 CSS 的默认高度，避免窗口变矮时残留更大的内联尺寸。
+				tocCollapseTimer = window.setTimeout(() => {
+					if (!tocDrawer || tocExpanded) return;
+					tocDrawer.style.height = "";
+					tocDrawer.style.maxHeight = "";
+				}, 400);
+			}
+		}
+
+		function resetTocDrawer() {
+			tocExpanded = false;
+			window.clearTimeout(tocCollapseTimer);
+			tocDragCleanup?.();
+			tocDragCleanup = null;
+			tocDrag = null;
+			if (!tocDrawer) return;
+			tocDrawer.removeAttribute("data-dragging");
+			tocDrawer.style.height = "";
+			tocDrawer.style.maxHeight = "";
+			updateTocGrabber();
+		}
+
+		function beginTocDrag(event: PointerEvent) {
+			const drawer = tocDrawer;
+			const grabber = tocGrabber;
+			if (!drawer || !grabber) return;
+
+			const drawerEl: HTMLElement = drawer;
+			const grabberEl: HTMLButtonElement = grabber;
+			if (tocDrag) return;
+			if (event.pointerType === "mouse" && event.button !== 0) return;
+			if (drawerEl.classList.contains("dock-drawer-closed")) return;
+
+			suppressNextTocClick = false;
+			grabberEl.focus({ preventScroll: true });
+			measureTocHeight();
+
+			const startHeight = drawerEl.offsetHeight;
+			tocDrag = {
+				pointerId: event.pointerId,
+				startY: event.clientY,
+				startHeight,
+				moved: false,
+			};
+			drawerEl.setAttribute("data-dragging", "");
+			drawerEl.style.maxHeight = `${tocMaxHeight}px`;
+			drawerEl.style.height = `${startHeight}px`;
+
+			try {
+				grabberEl.setPointerCapture(event.pointerId);
+			} catch {
+				// 指针已经离开，窗口级监听仍然能接住后续移动
+			}
+
+			function move(moveEvent: PointerEvent) {
+				if (!tocDrag || moveEvent.pointerId !== tocDrag.pointerId) return;
+				const delta = tocDrag.startY - moveEvent.clientY;
+				if (!tocDrag.moved && Math.abs(delta) > 3) {
+					tocDrag.moved = true;
+					if (moveEvent.cancelable) moveEvent.preventDefault();
+				}
+				const next = Math.min(
+					Math.max(tocDrag.startHeight + delta, tocPeekHeight),
+					tocMaxHeight,
+				);
+				drawerEl.style.height = `${next}px`;
+			}
+
+			function cleanup() {
+				window.removeEventListener("pointermove", move);
+				window.removeEventListener("pointerup", onUp);
+				window.removeEventListener("pointercancel", onCancel);
+				tocDragCleanup = null;
+			}
+
+			function finish(endEvent: PointerEvent, cancelled = false) {
+				if (!tocDrag || endEvent.pointerId !== tocDrag.pointerId) return;
+
+				const drag = tocDrag;
+				tocDrag = null;
+				cleanup();
+				drawerEl.removeAttribute("data-dragging");
+				try {
+					if (grabberEl.hasPointerCapture(endEvent.pointerId)) {
+						grabberEl.releasePointerCapture(endEvent.pointerId);
+					}
+				} catch {
+					// 指针已经释放
+				}
+
+				suppressNextTocClick = true;
+				if (cancelled) {
+					updateTocHeight(tocExpanded, true);
+					return;
+				}
+
+				const heightDelta = Math.abs(drawerEl.offsetHeight - drag.startHeight);
+				if (!drag.moved || heightDelta <= 6) {
+					updateTocHeight(!tocExpanded, true);
+					return;
+				}
+
+				const threshold = tocPeekHeight + (tocMaxHeight - tocPeekHeight) * 0.35;
+				updateTocHeight(drawerEl.offsetHeight > threshold, true);
+			}
+
+			function onUp(upEvent: PointerEvent) {
+				finish(upEvent);
+			}
+
+			function onCancel(cancelEvent: PointerEvent) {
+				finish(cancelEvent, true);
+			}
+
+			tocDragCleanup = cleanup;
+			window.addEventListener("pointermove", move);
+			window.addEventListener("pointerup", onUp);
+			window.addEventListener("pointercancel", onCancel);
+		}
+
+		async function ensureDockToc() {
+			const tocContent = document.getElementById("dock-drawer-toc-content");
+			if (!tocContent) return;
+			dockTocManager?.cleanup();
+			dockTocManager = null;
+			try {
+				const { TOCManager } = await import("@/utils/toc-utils");
+				const manager = new TOCManager({
+					contentId: "dock-drawer-toc-content",
+					indicatorId: "dock-drawer-toc-indicator",
+					maxLevel: 3,
+					scrollOffset: 80,
+				});
+				manager.init();
+				dockTocManager = manager;
+			} catch {
+				tocContent.textContent = i18n(I18nKey.tocEmpty);
+			}
+		}
 
 		function closeAllDrawers() {
-			document.querySelectorAll(".dock-drawer").forEach((drawer) => drawer.classList.add("dock-drawer-closed"));
+			document.querySelectorAll(".dock-drawer").forEach((drawer) => {
+				drawer.classList.add("dock-drawer-closed");
+				if (drawer.id === "dock-drawer-toc") {
+					window.setTimeout(() => {
+						if (drawer.classList.contains("dock-drawer-closed")) resetTocDrawer();
+					}, 340);
+				}
+			});
 		}
 
 		function setButtonVisibility(id: string, visible: boolean) {
@@ -194,49 +311,58 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 			const button = document.getElementById(buttonId);
 			const drawer = document.getElementById(drawerId);
 			if (!button || !drawer) return;
-			button.addEventListener("click", (event) => {
+			button.addEventListener("click", async (event) => {
 				event.stopPropagation();
 				const isOpen = !drawer.classList.contains("dock-drawer-closed");
 				closeAllDrawers();
 				if (!isOpen) {
+					// 先建好目录再打开：否则首次打开时卡片高度会从空列表长到完整高度，
+					// 底边固定会看到顶边跳一下，底部上滑的动画不再连贯。
+					if (drawerId === "dock-drawer-toc") {
+						await ensureDockToc();
+						resetTocDrawer();
+						measureTocHeight();
+					}
 					drawer.classList.remove("dock-drawer-closed");
-					if (drawerId === "dock-drawer-calendar") window.dispatchEvent(new Event("calendar:open"));
 				}
 			}, { signal: dockSignal });
 		});
 
+		if (tocGrabber && tocDrawer) {
+			tocGrabber.addEventListener("click", (event) => {
+				if (handledTocClicks.has(event)) return;
+				handledTocClicks.add(event);
+				event.stopPropagation();
+				if (suppressNextTocClick) {
+					suppressNextTocClick = false;
+					return;
+				}
+				updateTocHeight(!tocExpanded, true);
+			}, { signal: dockSignal });
+
+			tocGrabber.addEventListener("keydown", (event) => {
+				if (event.key === "Enter" || event.key === " ") {
+					suppressNextTocClick = false;
+				}
+				if (event.key === "ArrowUp" || event.key === "Home") {
+					event.preventDefault();
+					updateTocHeight(true, true);
+				} else if (event.key === "ArrowDown" || event.key === "End") {
+					event.preventDefault();
+					updateTocHeight(false, true);
+				}
+			}, { signal: dockSignal });
+
+			tocGrabber.addEventListener("pointerdown", beginTocDrag, { signal: dockSignal });
+			updateTocGrabber();
+		}
+
 		document.addEventListener("click", (event) => {
 			const target = event.target;
 			if (!(target instanceof Node)) return;
-			if (target instanceof Element && target.closest("[data-calendar-post-link]")) {
-				preserveCalendarDrawerOnNavigation = true;
-			}
 			const isInDrawer = document.querySelector(".dock-drawer:not(.dock-drawer-closed)")?.contains(target);
 			if (!isInDrawer && !dock.contains(target)) closeAllDrawers();
 		}, { signal: dockSignal });
-
-		// 音乐按钮播放旋转
-		const musicBtn = document.getElementById("dock-music-btn");
-		function updateMusicIconSpin() {
-			if (!musicBtn) return;
-			const isPlaying = window.__fireflyMusic?.getState().isPlaying ?? false;
-			musicBtn.classList.toggle("is-playing", isPlaying);
-		}
-		updateMusicIconSpin();
-		window.addEventListener("fm:play-state", updateMusicIconSpin, { signal: dockSignal });
-
-		// 音乐抽屉懒加载：首次打开时触发 MusicManager 初始化
-		const musicDrawerEl = document.getElementById("dock-drawer-music");
-		if (musicBtn && musicDrawerEl) {
-			musicBtn.addEventListener("click", () => {
-				const manager = window.__fireflyMusic;
-				if (manager && !manager.getState().initialized) {
-					const loadingEl = musicDrawerEl.querySelector(".music-player-widget .music-loading");
-					loadingEl?.classList.remove("opacity-0", "pointer-events-none");
-					void manager.init();
-				}
-			}, { signal: dockSignal });
-		}
 
 		// Spine 显隐切换
 		function bindSpineToggle(btnId: string, targetId: string, storageKey: string) {
@@ -260,37 +386,6 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 		}
 		bindSpineToggle("dock-spine-btn", "spine-model-container", "spine-hidden");
 
-		// 主题切换：点击直接切换亮/暗
-		const themeButton = document.getElementById("dock-theme-btn");
-		if (themeButton) {
-			const lightIcon = themeButton.querySelector(".dock-theme-icon-light");
-			const darkIcon = themeButton.querySelector(".dock-theme-icon-dark");
-			const lightLabel = themeButton.querySelector(".dock-theme-label-light");
-			const darkLabel = themeButton.querySelector(".dock-theme-label-dark");
-
-			function updateThemeIcon() {
-				const isDark = document.documentElement.classList.contains("dark");
-				lightIcon?.classList.toggle("hidden", isDark);
-				darkIcon?.classList.toggle("hidden", !isDark);
-				lightLabel?.classList.toggle("hidden", isDark);
-				darkLabel?.classList.toggle("hidden", !isDark);
-				themeButton?.setAttribute("data-tooltip", isDark ? i18n(I18nKey.switchToLight) : i18n(I18nKey.switchToDark));
-			}
-
-			themeButton.addEventListener("click", (event) => {
-				event.stopPropagation();
-				const current = getStoredTheme();
-				const resolved = current === "system"
-					? (document.documentElement.classList.contains("dark") ? "dark" : "light")
-					: current;
-				setTheme(resolved === "light" ? "dark" : "light");
-				updateThemeIcon();
-			}, { signal: dockSignal });
-
-			updateThemeIcon();
-			window.addEventListener("theme-change", updateThemeIcon, { signal: dockSignal });
-		}
-
 		document.getElementById("dock-top-btn")?.addEventListener("click", (event) => {
 			event.stopPropagation();
 			window.scroll({ top: 0, behavior: "smooth" });
@@ -298,12 +393,6 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 		document.getElementById("dock-comment-btn")?.addEventListener("click", (event) => {
 			event.stopPropagation();
 			document.getElementById("post-comments")?.scrollIntoView({ behavior: "smooth", block: "start" });
-		}, { signal: dockSignal });
-
-		// 留言板按钮：唤起全局留言板弹窗（组件惰性挂载，见 Layout.astro）
-		document.getElementById("dock-guestbook-btn")?.addEventListener("click", (event) => {
-			event.stopPropagation();
-			requestGuestbookModalToggle();
 		}, { signal: dockSignal });
 		function updateScrollDependent() {
 			const topButton = document.getElementById("dock-top-btn");
@@ -316,32 +405,36 @@ const isGuestbookPage = /^\/guestbook\/?$/.test(Astro.url.pathname);
 
 		function updatePathDependent() {
 			const pathname = window.location.pathname;
-			const isHome = pathname === "/" || pathname === "";
 			const isPost = /\/posts?\//.test(pathname);
 			const isFriends = /^\/friends\/?$/.test(pathname);
 			const hasComment = !!document.getElementById("post-comments");
 
-			setButtonVisibility("dock-announcement-btn", isHome);
 			setButtonVisibility("dock-comment-btn", (isPost || isFriends) && hasComment);
-			setButtonVisibility("dock-guestbook-btn", !/^\/guestbook\/?$/.test(pathname));
-			if (!isHome && document.getElementById("dock-drawer-announcement") && !document.getElementById("dock-drawer-announcement")?.classList.contains("dock-drawer-closed")) {
-				closeAllDrawers();
-			}
+			/* 目录按钮：文章详情且宽屏（≥96rem）已有大纲栏时隐藏 */
+			const tocDrawerOpen = !document.getElementById("dock-drawer-toc")?.classList.contains("dock-drawer-closed");
+			const showToc = isPost && !window.matchMedia("(min-width: 96rem)").matches;
+			setButtonVisibility("dock-toc-btn", showToc);
+			if (!showToc && tocDrawerOpen) closeAllDrawers();
 		}
 
 		updateScrollDependent();
 		updatePathDependent();
 		window.addEventListener("scroll", updateScrollDependent, { passive: true, signal: dockSignal });
+		// 跨过 96rem 断点时目录按钮显隐/抽屉状态需要重算
+		window.addEventListener("resize", updatePathDependent, { passive: true, signal: dockSignal });
+		window.addEventListener("resize", () => {
+			if (!tocDrawer || tocDrawer.classList.contains("dock-drawer-closed") || tocDrag) return;
+			measureTocHeight();
+			if (tocExpanded) {
+				tocDrawer.style.maxHeight = `${tocMaxHeight}px`;
+				tocDrawer.style.height = `${tocMaxHeight}px`;
+			}
+		}, { passive: true, signal: dockSignal });
 		// 只在导航后收抽屉、重算路径相关按钮；首次加载的初始态由上面两行直接调用负责
 		onNavigation(() => {
-			if (preserveCalendarDrawerOnNavigation) {
-				preserveCalendarDrawerOnNavigation = false;
-				closeAllDrawers();
-				document.getElementById("dock-drawer-calendar")?.classList.remove("dock-drawer-closed");
-				window.dispatchEvent(new Event("calendar:open"));
-			} else {
-				closeAllDrawers();
-			}
+			closeAllDrawers();
+			dockTocManager?.cleanup();
+			dockTocManager = null;
 			updatePathDependent();
 			updateScrollDependent();
 		}, { signal: dockSignal });

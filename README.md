@@ -1,6 +1,6 @@
 # Firefly-Mod
 
-> 基于 [Firefly](https://github.com/CuteLeaf/Firefly) 的个人博客魔改版 `V3.0.0`
+> 基于 [Firefly](https://github.com/CuteLeaf/Firefly) 的个人博客魔改版 `3.1.0`
 
 ![Node.js >= 22.12](https://img.shields.io/badge/node.js-%3E%3D22.12-brightgreen)
 ![pnpm >= 9](https://img.shields.io/badge/pnpm-%3E%3D9-blue)
@@ -12,14 +12,59 @@
 ![Swup](https://img.shields.io/badge/Swup-4.x-%237467EF)
 ![Pagefind](https://img.shields.io/badge/Pagefind-1.x-%234B5563)
 
-PC端
 
-<img alt="博客预览" src="./docs/images/image-1.webp" />
+# 页面预览
 
-性能测试
-
-<img alt="博客预览移动端" src="./docs/images/image-2.webp" />
-
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/images/image-hero.webp" alt="hero 主题预览" />
+    </td>
+    <td width="50%">
+      <img src="./docs/images/image-Mobile.webp" alt="hero Mobile 主题预览" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><strong>门户</strong></td>
+    <td align="center"><strong>移动端</strong></td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/images/image-archive.webp" alt="archive 主题预览" />
+    </td>
+    <td width="50%">
+      <img src="./docs/images/image-categories.webp" alt="categories 主题预览" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><strong>归档</strong></td>
+    <td align="center"><strong>图谱</strong></td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/images/image-list.webp" alt="list 主题预览" />
+    </td>
+    <td width="50%">
+      <img src="./docs/images/image-other.webp" alt="other 主题预览" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><strong>文章</strong></td>
+    <td align="center"><strong>一些小组件</strong></td>
+  </tr>
+    <tr>
+    <td width="50%">
+      <img src="./docs/images/image-about.webp" alt="about 主题预览" />
+    </td>
+    <td width="50%">
+      <img src="./docs/images/image-guestbook.webp" alt="guestbook 主题预览" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><strong>关于</strong></td>
+    <td align="center"><strong>留言</strong></td>
+  </tr>
+</table>
 
 
 ## 项目概述
@@ -34,9 +79,10 @@ Firefly-Mod 是个性化魔改版本，已独立演进。
 - QQ 群聊风格留言板，直接复用 Waline 登录、审核与评论数据，不依赖项目 Worker 或 KV。
 - 新增日历页面，展示文章发布时间。
 - 关于页面，注重交互。
+- 全局音乐播放器：桌面悬浮组件与移动端 dock 共用同一播放引擎，支持 Meting API / 本地曲目、播放列表和歌词，不提供独立音乐页面或 3D 可视化。
 - 删除动漫这些影响构建速度的功能。
 - 分类页使用 D3.js 力导向布局与 Canvas 绘制标签关系图谱：构建时根据文章标签生成节点与共现边，客户端支持缩放、拖拽、悬停和键盘跳转。
-- 封面图构建期优化：列表与文章页统一收口封面解析，本地封面经 Astro 图片服务转码并生成多格式 `srcset`，配合 LQIP 占位渐变（每张图仅 18 字节）消除图片加载闪白。
+- 封面图构建期优化：列表与文章页统一收口封面解析，本地封面经 Astro 图片服务转成统一宽度，配合 LQIP 占位渐变（每张图仅 18 字节）消除图片加载闪白。
 
 ## 功能补齐
 
@@ -88,7 +134,7 @@ Firefly-Mod 是个性化魔改版本，已独立演进。
 
 文章 frontmatter 的 `image` 字段按三种形态处理：
 
-- 相对路径（`./assets/cover.webp`）：`src` 下的本地资源，构建期经 Astro 图片服务按 `siteConfig.ts` 的 `imageOptimization` 配置转码，产出多格式 `srcset` 与宽高，且不做放大（候选宽度截断到源图宽度）。
+- 相对路径（`./assets/cover.webp`）：`src` 下的本地资源，构建期经 Astro 图片服务按 `siteConfig.ts` 的 `imageOptimization` 配置转成统一宽度并输出宽高，不做放大（目标宽度不超过源图宽度）。
 - `/` 开头：`public` 下的资源，Astro 不做优化，原样引用。
 - `http(s)` / `data:`：远程图，原样引用，命中 `imageOptimization.noReferrerDomains` 时补 `referrerpolicy="no-referrer"`。
 
@@ -103,10 +149,10 @@ Firefly-Mod 是个性化魔改版本，已独立演进。
 
 | 配置文件 | 职责 |
 |----------|------|
-| `siteConfig.ts` | 核心配置：语言、主题色、页面开关、文章列表布局、分页、分析、图片优化、字体 |
+| `siteConfig.ts` | 核心配置：语言、主题色、站长与 AI bot 头像、页面开关、文章列表布局、分页、分析、图片优化、字体 |
 | `sidebarConfig.ts` | 侧边栏布局与组件配置 |
 | `navBarConfig.ts` | 导航栏链接配置（根据页面开关动态生成） |
-| `homeConfig.ts` | 首页与用户资料配置：头像、昵称、签名、社交链接、首页图片、技能图标、作品百叶窗 |
+| `homeConfig.ts` | 首页与用户资料配置：昵称、签名、社交链接、首页图片、技能图标、作品百叶窗 |
 | `commentConfig.ts` | 评论系统配置（Waline/Twikoo/Giscus/Artalk/Disqus） |
 | `musicConfig.ts` | 音乐播放器配置（Meting API / 本地音乐） |
 | `pioConfig.ts` | Live2D / Spine 看板娘配置 |
@@ -138,7 +184,6 @@ Firefly-Mod 是个性化魔改版本，已独立演进。
 这里几个文件是你要到对应站点开站点收录的，目的是让AI或者搜索工具搜索到你的站点信息
 
 `public\baidu_verify_codeva-PmiKD9Nizp.html`:百度站长工具，普通搜索用的
-`public\ByteDanceVerify.html`：头条站长工具，豆包搜索用的
 `public\fd2c679cb5104763ac4c4655a147083b.txt`：Bing的index
 
 ## 部署清单

@@ -3,7 +3,6 @@ dist/
 
 # generated types
 .astro/
-.cache/
 
 # dependencies
 node_modules/
@@ -18,9 +17,6 @@ pnpm-debug.log*
 .env
 .env.cf
 .env.production
-.env.*
-!.env.example
-!.env.*.example
 .wrangler/
 # macOS-specific files
 .DS_Store
@@ -42,13 +38,3 @@ Firefly-docs/
 cache/
 package/
 .obsidian/
-
-CLAUDE.md
-AGENTS.md
-
-# Waline 管理凭证与留言导出（本地迁移用，勿提交）
-scripts/.waline-admin.json
-scripts/.old-guestbook-export.json
-
-# Local feature verification output
-.feature-*

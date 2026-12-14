@@ -8,25 +8,22 @@
 @import './layout/navbar-new.css';
 @import './layout/nav-menu-panel.css';
 @import './layout/dropdown-menu.css';
+@import './layout/navbar-profile-card.css';
 
 /* === 组件层 === */
 /* 页面专属样式不在这里引入（guestbook-chat / about-* / pages/*.css / widgets/archive-stats.css），
    由对应页面自行 import，Astro 会按页拆包，避免全体页面共享一个过大的渲染阻塞 CSS。 */
 @import './components/page-loader.css';
-@import './components/page-title.css';
 @import './components/footer.css';
 @import './components/image-pixel-reveal.css';
 @import './components/floating-dock.css';
 @import './components/mobile-dock.css';
-@import './components/calendar-widget.css';
 @import './components/music-player.css';
-@import './components/floating-lyrics.css';
 @import './components/privacy-modal.css';
 @import './components/live2d-widget.css';
 @import './components/model-message.css';
-@import './components/article-outline-rail.css';
-@import './components/related-posts.css';
 @import './components/wiki-link-card.css';
+@import './components/external-link-tooltip.css';
 
 /* === 侧边栏组件层 === */
 @import './widgets/announcement.css';
@@ -45,6 +42,29 @@
   --font-sans:
     'Roboto', 'sans-serif', ui-sans-serif, system-ui, sans-serif,
     'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+/* 列表卡片的表面层级与描边：与首页导览四卡同一套算法（home-data-layer.css 的
+   --guide-card-surface / --guide-card-border），拿前景色往底色或透明里混 ——
+   浅色下变深、深色下变亮，两个主题都得到与底色的分离感。
+   深色下 5% / 11% 实测正是 #181818 与 #222222。
+   只声明一份：引用的 --deep-text / --page-bg 由 :root.dark 覆盖，
+   自定义属性在同一元素上求值，切深色时这几个跟着翻。
+   注意别挪进 variables.styl —— Stylus 会把 color-mix() 整条丢掉。 */
+:root {
+  --card-surface: color-mix(in oklab, var(--deep-text) 5%, var(--page-bg));
+  --card-surface-hover: color-mix(in oklab, var(--deep-text) 11%, var(--page-bg));
+  --card-border: color-mix(in oklab, var(--deep-text) 14%, transparent);
+  --card-border-hover: color-mix(in oklab, var(--deep-text) 30%, transparent);
+
+  /* 撕纸毛边面板：feDisplacementMap 把矩形边缘推成凹凸纸口，链式 drop-shadow 的
+     第一层是撕口的极细亮边、后面才是纸的落影。手风琴与许可卡共用，
+     滤镜定义由 PaperDeckleDefs 在文章页渲染一份 */
+  --paper-deckle-rim: color-mix(in srgb, var(--deep-text) 22%, transparent);
+  --paper-deckle-filter: url("#paper-deckle")
+    drop-shadow(0 0 0.5px var(--paper-deckle-rim))
+    drop-shadow(0 1px 2px rgb(0 0 0 / 6%))
+    drop-shadow(0 2px 6px rgb(0 0 0 / 10%));
 }
 
 /* 自定义工具类 - Tailwind v4 使用 @utility 定义 */
@@ -72,29 +92,10 @@
   }
 }
 
-/* 确保平滑滚动，防止全屏元素溢出 */
+/* 跨页定位不使用平滑滚动，页内交互按需显式开启。 */
 html {
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
     overflow-x: hidden;
-}
-
-/* Lenis 首页平滑滚动启用时（<html> 会挂上 .lenis 类）的配套规则：
-   关掉上面的 CSS 平滑避免双重插值，其余为 Lenis 官方推荐样式 */
-html.lenis,
-html.lenis body {
-    height: auto;
-}
-
-.lenis.lenis-smooth {
-    scroll-behavior: auto !important;
-}
-
-.lenis.lenis-stopped {
-    overflow: clip;
-}
-
-.lenis [data-lenis-prevent] {
-    overscroll-behavior: contain;
 }
 
 /* 极简模式：顶部高光禁用 */
@@ -285,25 +286,22 @@ html.lenis body {
     }
     .floating-dock > * { pointer-events: auto; }
     .dock-btn {
+        /* 齿轮切换：图标转出、文字转进，移出时反向转回图标 */
+        --dock-btn-gear-time: 300ms;
+        --dock-btn-gear-motion: cubic-bezier(0.34, 1.56, 0.64, 1);
         width: 3.125rem;
         height: 3.125rem;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         border-radius: 1.25rem;
-        border: 2px solid var(--deep-text);
-        background: var(--page-bg);
+        border: none;
+        background-color: var(--navbar-bg);
         color: var(--deep-text);
-        transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
         overflow: hidden;
         position: relative;
         flex-shrink: 0;
         cursor: pointer;
-    }
-    .dock-btn:hover {
-        background: var(--deep-text);
-        color: var(--page-bg);
-        border-color: var(--page-bg);
     }
     .dock-btn .dock-btn-icon {
         position: absolute;
@@ -311,7 +309,9 @@ html.lenis body {
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: transform 200ms ease-out, opacity 200ms ease-out;
+        transition:
+            transform var(--dock-btn-gear-time) var(--dock-btn-gear-motion),
+            opacity 180ms ease-out;
     }
     .dock-btn .dock-btn-label {
         position: absolute;
@@ -327,18 +327,31 @@ html.lenis body {
         text-align: center;
         padding: 0.125rem;
         opacity: 0;
-        transition: opacity 160ms ease-out;
+        transform: rotate(-90deg) scale(0.7);
+        transition:
+            transform var(--dock-btn-gear-time) var(--dock-btn-gear-motion),
+            opacity 180ms ease-in;
         pointer-events: none;
         word-break: break-word;
     }
     .dock-btn:hover .dock-btn-icon,
     .dock-btn:focus-visible .dock-btn-icon {
-        transform: translateY(-6px);
+        transform: rotate(90deg) scale(0.7);
         opacity: 0;
     }
     .dock-btn:hover .dock-btn-label,
     .dock-btn:focus-visible .dock-btn-label {
+        transform: rotate(0deg) scale(1);
         opacity: 1;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .dock-btn .dock-btn-icon,
+        .dock-btn .dock-btn-label,
+        .dock-btn:hover .dock-btn-icon,
+        .dock-btn:hover .dock-btn-label {
+            transform: none;
+            transition: opacity 120ms linear;
+        }
     }
     .dock-drawer {
         --dock-drawer-radius: 1rem;

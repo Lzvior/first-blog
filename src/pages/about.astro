@@ -2,16 +2,15 @@
 import { getEntry, render } from "astro:content";
 import ChangelogGraph from "@components/about/ChangelogGraph.astro";
 import Markdown from "@components/common/Markdown.astro";
+import PaperDeckleDefs from "@components/common/PaperDeckleDefs.astro";
 import PageTitle from "@/components/common/PageTitle.astro";
 import SiteStructuredData from "@/components/seo/SiteStructuredData.astro";
 import { siteConfig } from "@/config";
-import "@/styles/components/about-profile-card.css";
-import "@/styles/components/about-social-links.css";
-import "@/styles/components/about-tech-stack.css";
-import "@/styles/components/about-timeline.css";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
+// 关于页正文由 MDX 渲染，代码块样式在这里按页引入
+import "@/styles/expressive-code.css";
 
 // 页面开关：关闭时重定向到 404（与 friends / sponsor 等页面保持一致）
 if (!siteConfig.pages.about) {
@@ -26,8 +25,9 @@ if (!aboutPost) {
 const { Content } = await render(aboutPost);
 ---
 
-<MainGridLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.aboutMotto)} hasOwnH1={true}>
+<MainGridLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.aboutDescription)} hasOwnH1={true}>
 	<SiteStructuredData slot="head" includeProfilePage={true} />
+	<PaperDeckleDefs />
 	<div class="about-page card-base z-10 px-4 py-6 md:px-9 relative w-full">
 		<div class="mb-6">
 			<PageTitle

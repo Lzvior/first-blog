@@ -1,16 +1,12 @@
 ---
+import HomeBlindsIntro from "@components/layout/HomeBlindsIntro.astro";
 import HomeBlindsScene from "@components/layout/HomeBlindsScene.astro";
-import { homeConfig } from "@/config";
+import { commentConfig, homeConfig } from "@/config";
 import type { HomeBlindsSceneItem } from "@/types/config";
 
 const config = homeConfig.homeBlinds;
 const background = config.reveal.backgroundImage;
 const isEnabled = config.enabled && Boolean(background);
-// 第一层入场标题：标题单行、祝福语单行，逐字拆分供翻转动效使用
-const headline = config.reveal.headline;
-const headlineMessages = headline.messages.filter(
-	(text) => text.trim().length > 0,
-);
 const sceneItems: HomeBlindsSceneItem[] = [
 	{
 		...config.scenes.composite,
@@ -18,49 +14,37 @@ const sceneItems: HomeBlindsSceneItem[] = [
 	},
 	...config.scenes.items.slice(0, 4),
 ];
-const standImages = config.scenes.standImages.slice(
-	0,
-	Math.min(4, Math.max(0, sceneItems.length - 1)),
+const standImages = config.scenes.standImages;
+/** 背景跑马灯胶带：文字、角度、落位、厚度与速度全部来自配置 */
+const marqueeTapes = config.scenes.marquee.tapes.filter(
+	(tape) => tape.text.trim().length > 0,
+);
+/** 每条胶带初始铺几份文字，控制器挂载后按胶带宽度补足 */
+const MARQUEE_SEED_REPEAT = 4;
+/** 气泡槽位上限：控制器按权重排出不重复队列，飘完一条回收再填下一条。
+ *  槽位多 = 同屏更密，弹幕才铺得满顶部那一条 */
+const BUBBLE_COUNT = 16;
+const bubbleMessages = config.scenes.bubbleMessages.filter(
+	(message) => (message.text ?? "").trim().length > 0,
 );
 /**
- * 背景跑马灯：单格宽度固定为 CYCLE_CELL_VW，先把列表重复到「一轮 ≥ 一屏宽」，
- * 再整轮复制一份首尾相接，控制器把 xPercent 从 0 走到 -50 即为无缝左移。
+ * 评论区那条能不能取，在构建期就判完：只有 Waline 开着才有意义。
+ * 判不过就把 enabled 压成 false，客户端一次请求都不会发，运行时不必再猜。
  */
-const CYCLE_CELL_VW = 38;
-const cycleImages = config.scenes.cycleImages.filter(Boolean);
-const cyclePass = Math.max(
-	1,
-	Math.ceil(100 / (Math.max(1, cycleImages.length) * CYCLE_CELL_VW)),
-);
-const cycleCells = Array.from({ length: cyclePass * 2 }).flatMap(
-	() => cycleImages,
-);
-// 底部电池为整层共用的一块，始终停在水平中间，由控制器随横移进度逐块点亮；
-// 序号与百分比不显示，数值只同步到 aria-valuenow
-const sceneInitialPercent = Math.round(100 / Math.max(1, sceneItems.length));
-// 电池内是一排等宽小方块（不是连续长条）。
-// 取 20 块：正好被 5 幕整除，每幕点亮 4 块
-const METER_BLOCK_COUNT = 20;
-const meterInitialLit = Math.max(
-	1,
-	Math.round((sceneInitialPercent / 100) * METER_BLOCK_COUNT),
-);
-const meterBlocks = Array.from({ length: METER_BLOCK_COUNT });
+const commentBubble = {
+	enabled:
+		config.scenes.commentBubble.enabled &&
+		commentConfig.type === "waline" &&
+		Boolean(commentConfig.waline?.serverURL),
+	serverURL: commentConfig.waline?.serverURL ?? "",
+	lang: commentConfig.waline?.lang ?? "zh-CN",
+	weight: Math.max(1, config.scenes.commentBubble.weight),
+};
 const runtimeConfig = {
-	reveal: {
-		foregroundOpacity: config.reveal.foregroundOpacity,
-		pointerTravel: config.reveal.pointerTravel,
-		headline: {
-			enterDuration: headline.enterDuration ?? 0.5,
-			messageHold: headline.messageHold ?? 2.6,
-			messageFlipDuration: headline.messageFlipDuration ?? 0.62,
-		},
-	},
 	scenes: {
-		scrollDistance: config.scenes.scrollDistance,
 		sceneCount: sceneItems.length,
-		standCount: standImages.length,
-		cycleDuration: config.scenes.cycleDuration,
+		bubbleMessages,
+		commentBubble,
 	},
 };
 ---
@@ -72,114 +56,131 @@ const runtimeConfig = {
 	data-pagefind-ignore
 >
 	<div class="home-blinds__fixed-stage" data-blinds-stage aria-hidden="true">
-		<img
-			class="home-blinds__background"
-			src={background}
-			alt=""
-			loading="eager"
-			decoding="async"
-			data-blinds-background
-		/>
+		<!-- 第一幕的纯色底：文字和图片都压在它上面，纸面出现前先淡出，
+		     把位置让给下方 sticky 的明信片墙。 -->
+		<div class="home-blinds__intro-backdrop" data-blinds-backdrop></div>
 
-		<div class="home-blinds__foreground-window" data-reveal-window>
-			<img
-				class="home-blinds__foreground"
-				src={config.reveal.foregroundImage}
-				alt=""
-				loading="eager"
-				decoding="async"
-				data-reveal-foreground
-			/>
-		</div>
-
-		<!-- 入场标题：长条与标题同色，长条内缘退开时标题才「从背面」显露；
-		     长条固定在两侧后往外缩放消失，退场随整个揭示层一起上滑 -->
-		<div class="home-blinds__headline-window" data-headline-window>
-			<div class="home-blinds-headline" data-blinds-headline>
-				<span class="home-blinds-headline__ring" data-headline-ring></span>
-				<span class="home-blinds-headline__core" data-headline-core>
-					<span class="home-blinds-headline__core-ring"></span>
-					<!-- 四向刻度整组斜 45°，故单独套一层容器：外层的 rotation 归控制器 -->
-					<span class="home-blinds-headline__core-ticks">
-						<span class="home-blinds-headline__core-tick" data-core-tick="top"></span>
-						<span class="home-blinds-headline__core-tick" data-core-tick="right"></span>
-						<span class="home-blinds-headline__core-tick" data-core-tick="bottom"></span>
-						<span class="home-blinds-headline__core-tick" data-core-tick="left"></span>
+		<!-- 图片背后的「以 / 及」：在图片下层，被图片自然盖住 1/3，不做裁切 -->
+		{
+			(config.reveal.intro.also.left.trim().length > 0 ||
+				config.reveal.intro.also.right.trim().length > 0) && (
+				<div class="home-blinds__also-layer" aria-hidden="true">
+					<span
+						class="home-blinds-intro__also"
+						data-intro-also
+						data-side="top-left"
+					>
+						{config.reveal.intro.also.left}
 					</span>
-				</span>
-				<span class="home-blinds-headline__axis" data-headline-axis="left"></span>
-				<span class="home-blinds-headline__axis" data-headline-axis="right"></span>
-				<span class="home-blinds-headline__edge" data-headline-edge="left"></span>
-				<span class="home-blinds-headline__edge" data-headline-edge="right"></span>
-
-				<div class="home-blinds-headline__stack" data-headline-stack>
-					<p class="home-blinds-headline__title" data-headline-title>
-						{headline.title}
-					</p>
-					<div class="home-blinds-headline__messages" data-headline-messages>
-						{
-							headlineMessages.map((text) => (
-								<p class="home-blinds-headline__message" data-headline-message>
-									{Array.from(text).map((char) => (
-										<span
-											class="home-blinds-headline__message-char"
-											data-headline-message-char
-										>
-											{char}
-										</span>
-									))}
-								</p>
-							))
-						}
-					</div>
+					<span
+						class="home-blinds-intro__also"
+						data-intro-also
+						data-side="bottom-right"
+					>
+						{config.reveal.intro.also.right}
+					</span>
 				</div>
+			)
+		}
 
-				<span class="home-blinds-headline__band" data-headline-band="left"></span>
-				<span class="home-blinds-headline__band" data-headline-band="right"></span>
-			</div>
-		</div>
-
-		<!-- 全屏背景收缩成首幕画面的过渡层：元素恒为满屏，收缩靠 clip-path 收窗
-		     加图片等比 scale -->
+		<!-- 第一幕展开的图片：从技术栈列表两半之间的缝隙里长出，
+		     最后收进首张明信片的图框再交接。 -->
 		<div class="home-blinds__portal" data-scenes-portal>
 			<img
 				class="home-blinds__portal-image"
-				src={background}
+				data-home-blinds-src={background}
 				alt=""
 				decoding="async"
 				data-scenes-portal-image
 			/>
 		</div>
+
+		<!-- 第一幕：技术站陈述 → 技术栈飞入列表 → 图片展开 -->
+		<HomeBlindsIntro
+			intro={config.reveal.intro}
+			timeline={config.reveal.timeline}
+		/>
+
+		<!-- 与页面同色的百叶：盖住第一幕，横条从下往上错峰揭开，保留站点数据交接的百叶揭示。 -->
+		<div class="home-blinds__reveal-glass" data-reveal-glass></div>
+
+		<!-- 导览底色分成横条，滚动时从下往上错峰露出第一幕。 -->
+		<div class="home-blinds__entry-shutter" data-blinds-entry-shutter></div>
 	</div>
 
-	<section class="home-blinds-reveal" data-home-blinds-reveal aria-label="影像揭示">
-		<div class="home-blinds-reveal__viewport" data-reveal-viewport></div>
-	</section>
-
-	<section class="home-blinds-scenes" data-home-blinds-scenes aria-label="横向影像叙事">
+	<section
+		class="home-blinds-scenes"
+		data-home-blinds-scenes
+		aria-label="横向影像叙事"
+		style={`--home-blinds-scroll-distance: ${config.scenes.scrollDistance}px`}
+	>
 		<div class="home-blinds-scenes__viewport" data-scenes-viewport>
-			<!-- 背景跑马灯：与立牌同时从后方以纸牌立起的姿态入场，之后持续从右往左无缝循环 -->
+			<!-- 背景跑马灯胶带：三条不同角度斜着横贯影像层，文字沿胶带匀速循环滚动。
+			     胶带边缘由实线与斜纹组成，入场时沿各自轴向描线展开，退场反着收走 -->
 			<div
-				class="home-blinds-scenes__cycle"
-				style={`--home-blinds-cycle-cell: ${CYCLE_CELL_VW}vw`}
+				class="home-blinds-scenes__marquee"
 				aria-hidden="true"
-				data-scenes-cycle
+				data-scenes-marquee
 			>
-				<div class="home-blinds-scenes__cycle-track" data-scenes-cycle-track>
-					{
-						cycleCells.map((image) => (
-							<div class="home-blinds-scenes__cycle-cell">
-								<img
-									class="home-blinds-scenes__cycle-image"
-									src={image}
-									alt=""
-									loading="lazy"
-									decoding="async"
-								/>
+				{
+					marqueeTapes.map((tape) => (
+						<div
+							class="home-blinds-marquee"
+							data-marquee-tape
+							style={`--marquee-angle: ${tape.angle}deg; --marquee-top: ${tape.top}%; --marquee-center-x: ${tape.centerX}%; --marquee-thickness: ${tape.thickness}px; --marquee-speed: ${Math.max(1, tape.speed)}px`}
+						>
+							<div class="home-blinds-marquee__frame" data-marquee-frame>
+								<span
+									class="home-blinds-marquee__edge home-blinds-marquee__edge--top"
+									aria-hidden="true"
+								>
+									<i
+										class="home-blinds-marquee__edge-pattern"
+										data-marquee-hatch
+									></i>
+								</span>
+								<span
+									class="home-blinds-marquee__edge home-blinds-marquee__edge--bottom"
+									aria-hidden="true"
+								>
+									<i
+										class="home-blinds-marquee__edge-pattern"
+										data-marquee-hatch
+									></i>
+								</span>
+								<div class="home-blinds-marquee__viewport">
+									<div class="home-blinds-marquee__track" data-marquee-track>
+										{Array.from({ length: 2 }).map(() => (
+											<div class="home-blinds-marquee__seq" data-marquee-seq>
+												{Array.from({ length: MARQUEE_SEED_REPEAT }).map(() => (
+													<span class="home-blinds-marquee__text">{tape.text}</span>
+												))}
+											</div>
+										))}
+									</div>
+								</div>
 							</div>
-						))
-					}
-				</div>
+						</div>
+					))
+				}
+			</div>
+
+			<!-- 留言墙：明信片身后一排弹幕气泡各自横向飘过，飘出屏幕外那一侧时回收换一条再飘。
+			     文案由控制器去重后按权重排序，这里只给等量的空壳 -->
+			<div
+				class="home-blinds-scenes__bubbles"
+				aria-hidden="true"
+				data-scenes-bubbles
+			>
+				{
+					Array.from({ length: BUBBLE_COUNT }).map(() => (
+						<span class="home-blinds-bubble" data-scene-bubble>
+							<span class="home-blinds-bubble__body" data-scene-bubble-body>
+								<span class="home-blinds-bubble__text" data-scene-bubble-text />
+							</span>
+						</span>
+					))
+				}
 			</div>
 
 			<div class="home-blinds-scenes__track" data-scenes-track>
@@ -194,70 +195,24 @@ const runtimeConfig = {
 				}
 			</div>
 
-			<div
-				class="home-blinds-scenes__meter"
-				data-scenes-meter
-				role="progressbar"
-				aria-label="影像进度"
-				aria-valuemin="0"
-				aria-valuemax="100"
-				aria-valuenow={sceneInitialPercent}
-			>
-				<span class="home-blinds-scenes__meter-track">
-					<span class="home-blinds-scenes__meter-blocks" data-scenes-meter-blocks>
-						{
-							meterBlocks.map((_, blockIndex) => (
-								<span
-									class:list={[
-										"home-blinds-scenes__meter-block",
-										{ "is-lit": blockIndex < meterInitialLit },
-									]}
-									data-scenes-meter-block
-								/>
-							))
-						}
-					</span>
-				</span>
-				<span class="home-blinds-scenes__meter-cap" aria-hidden="true"></span>
-			</div>
-
-			<div class="home-blinds-scenes__stands" aria-hidden="true">
-				{
-					standImages.map((image, index) => (
-						<div
-							class="home-blinds-scenes__stand"
-							style={`--home-blinds-stand-index: ${index}`}
-							data-scene-stand
-							data-stand-index={index}
-						>
-							{image.endsWith(".webm") ? (
-								<video
-									class="home-blinds-scenes__stand-image home-blinds-scenes__stand-image--video"
-									src={image}
-									loop
-									muted
-									playsinline
-									preload="metadata"
-									aria-hidden="true"
-									data-scene-stand-image
-								/>
-							) : (
+			<div class="home-blinds-scenes__stands" data-scenes-stands aria-hidden="true">
+				<div class="home-blinds-scenes__stands-track" data-scenes-stands-track>
+					{
+						standImages.map((image) => (
+							<div class="home-blinds-scenes__stand" data-scenes-stand>
 								<img
 									class="home-blinds-scenes__stand-image"
+									data-scenes-stand-image
 									src={image}
 									alt=""
 									loading="lazy"
 									decoding="async"
-									data-scene-stand-image
+									draggable="false"
 								/>
-							)}
-							<span
-								class="home-blinds-scenes__stand-pole"
-								aria-hidden="true"
-								data-scene-stand-pole></span>
-						</div>
-					))
-				}
+							</div>
+						))
+					}
+				</div>
 			</div>
 		</div>
 	</section>
@@ -277,7 +232,10 @@ const runtimeConfig = {
 	} from "@/utils/home-blinds-controller";
 	import { bindHomeLayer } from "@/utils/home-lifecycle";
 
-	// 这一层带 pin 与两条无限循环时间线，必须在 Swup 替换容器之前拆掉，
-	// 否则 kill() 会落在已经脱离文档的节点上（同 HomeHero）
-	bindHomeLayer("blinds", { boot: bootHomeBlinds, teardown: teardownHomeBlinds });
+	// Swup 换页前停止舞台、跑马灯和拖拽轨道。
+	bindHomeLayer("blinds", {
+		media: "(min-width: 769px)",
+		boot: bootHomeBlinds,
+		teardown: teardownHomeBlinds,
+	});
 </script>

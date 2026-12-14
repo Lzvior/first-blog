@@ -8,8 +8,6 @@ interface Props {
 
 const { friend } = Astro.props;
 
-const hasImage = Boolean(friend.image);
-
 // 头像加载失败时的首字母回退
 const initial = friend.title.trim().charAt(0).toUpperCase() || "?";
 
@@ -22,65 +20,47 @@ try {
 }
 ---
 
-<a
-	class:list={["friend-card", hasImage && "friend-card--with-image"]}
-	href={friend.siteurl}
-	target="_blank"
-	rel="noopener noreferrer"
-	data-friend-image={hasImage ? friend.image : undefined}
-	data-friend-url={friend.siteurl}
-	data-friend-manual-image={hasImage ? "true" : undefined}
->
-		<span class="friend-card__cover image-pixel-reveal-host" data-friend-cover hidden={!hasImage}>
-			{/* 加载动效：图片加载完成后由脚本隐藏 */}
-			<span class="friend-card__cover-loader" aria-hidden="true"></span>
-			<span
-				class="image-pixel-reveal"
-				data-image-pixel-reveal
-				aria-hidden="true"
-			></span>
-			<img
-				class="friend-card__cover-img image-pixel-reveal-source"
-				src={friend.image}
-				alt=""
-				loading="lazy"
-				decoding="async"
-			/>
+{/* 固定高度的槽：卡片悬停时会撑开，槽保证网格行高不动 */}
+<div class="friend-card-slot">
+	<a
+		class="friend-card"
+		href={friend.siteurl}
+		target="_blank"
+		rel="noopener noreferrer"
+	>
+		{/* 右侧渐隐背景：悬停时保持原样，不再参与变形 */}
+		<span class="friend-card__media" data-friend-avatar aria-hidden="true">
+			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
 		</span>
 
-	<span class="friend-card__body">
-		<span class="friend-card__info">
-			<span class="friend-card__avatar" data-friend-avatar>
-				<img
-					src={friend.imgurl}
-					alt=""
-					loading="lazy"
-					decoding="async"
-				/>
-				<span class="friend-card__avatar-fallback" aria-hidden="true">
-					{initial}
-				</span>
-			</span>
+		{/* 左侧头像：悬停时从卡片左沿滚进来，把名字挤到右边 */}
+		<span class="friend-card__avatar" data-friend-avatar aria-hidden="true">
+			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
+			<span class="friend-card__avatar-fallback">{initial}</span>
+		</span>
+
+		{/* 第一层：默认只有名字与地址，悬停时左侧让出头像的位置 */}
+		<span class="friend-card__header">
 			<span class="friend-card__meta">
 				<span class="friend-card__name-row">
 					<strong class="friend-card__name" title={friend.title}>
 						{friend.title}
 					</strong>
-					{/* 跳转图标：悬停卡片时在名字右侧浮现 */}
-					<Icon
-						name="material-symbols:arrow-outward-rounded"
-						class="friend-card__jump-icon"
-					/>
+					{/* 跳转箭头：与工具导航的 .tools-card-jump-icon 同一套浮现节奏，
+					    只是贴在名字右侧。它常占位不显形，悬停时不会把名字挤得左右跳 */}
+					<span class="friend-card__jump-icon">
+						<Icon
+							name="material-symbols:arrow-outward-rounded"
+							class="friend-card__jump-glyph"
+						/>
+					</span>
 				</span>
-				<span class="friend-card__url" title={friend.siteurl}>
-					{hostname}
-				</span>
+
+				<span class="friend-card__url" title={friend.siteurl}>{hostname}</span>
 			</span>
 		</span>
 
-		<span class="friend-card__divider" aria-hidden="true"></span>
-
+		{/* 第二层：介绍占满整行（铺到头像下面），悬停时按内容展开，最多 6 行 */}
 		<span class="friend-card__desc">{friend.desc}</span>
-		<span class="friend-card__health"><span data-friend-status data-status="unknown">尚未检测</span><span data-friend-check-time></span></span>
-	</span>
-</a>
+	</a>
+</div>

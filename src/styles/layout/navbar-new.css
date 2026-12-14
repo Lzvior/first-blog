@@ -15,6 +15,8 @@
 	position: relative;
 }
 
+/* 激活/悬停胶囊：使用全局灰阶高亮变量（variables.styl） */
+
 /* ── 椭圆段通用样式：常驻不透明底色 ── */
 .navbar-seg {
 	display: flex;
@@ -181,37 +183,7 @@
 	background-color: transparent !important;
 }
 
-.nav-search-btn {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.375rem;
-	padding-inline: 0.5rem;
-}
-
-.nav-search-btn__shortcut {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 1.4rem;
-	height: 1.15rem;
-	padding: 0 0.3rem;
-	font-size: 0.65rem;
-	font-weight: 600;
-	line-height: 1;
-	color: var(--deep-text);
-	background: transparent;
-	border: none;
-	opacity: 0.75;
-	white-space: nowrap;
-	overflow: hidden;
-	transition:
-		max-width 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-		opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-		transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-		padding-inline 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* 收缩状态：右段成球，只保留搜索图标 */
+/* 收缩状态：右段成球，只保留工具按钮 */
 #navbar.scrolled .navbar-seg--right {
 	width: 2.25rem;
 	min-width: 2.25rem;
@@ -236,30 +208,6 @@
 	}
 }
 
-#navbar.scrolled .nav-search-btn__shortcut {
-	max-width: 0;
-	min-width: 0;
-	opacity: 0;
-	transform: translateX(-6px);
-	padding-inline: 0;
-	border-width: 0;
-	pointer-events: none;
-}
-
-#navbar.scrolled .nav-search-btn {
-	padding-inline: 0;
-	width: 100%;
-	justify-content: center;
-	gap: 0;
-}
-
-/* 移动端：徽章始终隐藏（空间紧凑） */
-@media (max-width: 768px) {
-	.nav-search-btn__shortcut {
-		display: none;
-	}
-}
-
 /* 移动端：滚动收缩不触发（左右段保持展开） */
 @media (max-width: 1023px) {
 	#navbar.scrolled .navbar-seg--left,
@@ -279,10 +227,6 @@
 	}
 	#navbar.scrolled .navbar-logo {
 		padding: 0 0.25rem;
-		width: auto;
-	}
-	#navbar.scrolled .nav-search-btn {
-		padding-inline: 0.5rem;
 		width: auto;
 	}
 	#navbar.scrolled .navbar-segments {
@@ -416,3 +360,338 @@
  * 小于1280px时隐藏一级导航触发器图标（仅 active 时显示由 dropdown-menu.css 控制）
  * 这里仅控制非 active 的默认隐藏逻辑由 dropdown-menu.css 统一处理
  * ============================================ */
+
+/* ============================================
+ * 右段工具按钮 + 悬停工具面板（桌面端 ≥1024px）
+ * 面板挂在 .navbar-segments 下（position:relative），
+ * 避开右段滚动收缩态 overflow:hidden 的裁剪；
+ * 水平位置由控制器实测：箱体水平中心对准工具按钮，指针落在箱体中央，
+ * 视口放不下时箱体整体内收、指针沿箱沿滑动。
+ * --tools-anchor-x = 工具按钮中心相对面板左缘的偏移，指针位移与箱体缩放
+ * 原点共用这一个值，动画只跑 opacity/transform，不触发布局
+ * ============================================ */
+/* 窄屏（<1024px）无中段导航与搜索按钮，工具面板是公告/主题/搜索唯一入口，
+   因此不再按断点隐藏面板；<768px 整个 #navbar 由 mobile-dock.css 隐藏 */
+.nav-tools-panel {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	/* 靠左定位后右侧可视空间可能小于内容宽度，不锁 max-content 会压扁图标 */
+	width: max-content;
+	/* 与导航栏拉开距离，保留悬停过渡区防止面板收起 */
+	padding-top: 1rem;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transform: scale(0.95);
+	transform-origin: var(--tools-anchor-x, 6rem) top;
+	/* 收起：短促淡出内缩（快进慢出的反向口径） */
+	transition:
+		opacity 0.1s cubic-bezier(0.4, 0, 1, 1),
+		transform 0.1s cubic-bezier(0.4, 0, 1, 1),
+		visibility 0.1s linear;
+	z-index: 50;
+}
+
+/* 展开：从按钮中心"长出来"的临界阻尼感缩放，约 0.3s、无回弹 */
+.nav-tools-panel.is-open {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transform: scale(1);
+	transition:
+		opacity 0.16s ease-out,
+		transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s;
+}
+
+/* 竖排菜单箱体：relative 让行偏移与高亮药丸共用同一坐标系（padding box） */
+.nav-tools-box {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-width: 12rem;
+	padding: 0.5rem;
+	border: 1.5px solid var(--deep-text);
+	border-radius: 0.75rem;
+	background: var(--float-panel-bg);
+	color: var(--deep-text);
+}
+
+/* 指向工具按钮的箭头：箱体改成定位上下文后，top / translateX 都以箱体
+   padding box 为原点，需各自扣掉 1.5px 上/左边框厚度（同下拉面板箭头口径）。
+   横向只改 transform，指针沿箱沿滑动不触发布局 */
+.nav-tools-box::before {
+	position: absolute;
+	top: -0.45rem;
+	left: 0;
+	width: 0.75rem;
+	height: 0.75rem;
+	border-top: 1.5px solid var(--deep-text);
+	border-left: 1.5px solid var(--deep-text);
+	background: var(--float-panel-bg);
+	content: "";
+	transform: translateX(
+		calc(var(--tools-anchor-x, 6rem) - 1.5px - 0.375rem)
+	) rotate(45deg);
+}
+
+/* 悬停/聚焦高亮：整只箱体只有这一个药丸，位置与高度由控制器写成自定义属性，
+   左右内缩与行的内容盒对齐（箱体 padding 0.5rem） */
+.nav-tools-highlight {
+	position: absolute;
+	top: 0;
+	right: 0.5rem;
+	left: 0.5rem;
+	height: var(--tools-hl-h, 0);
+	opacity: 0;
+	border-radius: 0.5rem;
+	background-color: color-mix(in oklch, var(--deep-text) 8%, transparent);
+	pointer-events: none;
+	transform: translateY(var(--tools-hl-y, 0));
+	transition:
+		transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+		height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.12s ease-out;
+}
+
+.nav-tools-highlight.is-on {
+	opacity: 1;
+}
+
+.nav-tools-item {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+	width: 100%;
+	height: 2.25rem;
+	padding: 0 0.75rem;
+	border-radius: 0.5rem;
+	color: var(--deep-text);
+	font-size: 0.875rem;
+	font-weight: 500;
+	text-align: start;
+	white-space: nowrap;
+	/* 行级错峰：面板展开后各自上浮淡入。延迟只挂在 opacity/transform 上，
+	   悬停变色保持即时 */
+	opacity: 0;
+	transform: translateY(3px);
+	transition:
+		color 0.15s ease-out,
+		opacity 0.2s ease-out var(--tools-row-delay, 0s),
+		transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) var(--tools-row-delay, 0s);
+}
+
+/* delayChildren 0.03s + staggerChildren 0.016s；收起态不定义该变量，
+   回落到 0s 使各行同时消失 */
+.nav-tools-panel.is-open .nav-tools-item {
+	--tools-row-delay: calc(0.03s + var(--tools-row-index, 0) * 0.016s);
+	opacity: 1;
+	transform: none;
+}
+
+.nav-tools-item__icon {
+	flex-shrink: 0;
+	font-size: 1.15rem;
+}
+
+/* 与导航下拉项同款悬停着色（navbar-hover-highlight 同源），底色交给药丸 */
+.nav-tools-item:hover,
+.nav-tools-item:focus-visible {
+	color: var(--primary);
+}
+
+/* 快捷键提示：与 SearchModal 的 Ctrl/Cmd+K 绑定对应，
+   修饰键文案由脚本按平台改写，这里只负责排布 */
+.nav-tools-keys {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	flex-shrink: 0;
+	font-size: 0.8125rem;
+	line-height: 1;
+	color: color-mix(in oklch, var(--deep-text) 45%, transparent);
+}
+
+/* 主题三段滑块：整行是一个组，滑块只靠 --nav-tools-seg-index 位移 */
+.nav-tools-segments {
+	position: relative;
+	display: flex;
+	flex-shrink: 0;
+	margin-left: auto;
+	padding: 2px;
+	border-radius: 9999px;
+	background-color: color-mix(in oklch, var(--deep-text) 8%, transparent);
+}
+
+.nav-tools-thumb {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: calc((100% - 4px) / 3);
+	height: calc(100% - 4px);
+	border-radius: 9999px;
+	background-color: color-mix(in oklch, var(--deep-text) 18%, transparent);
+	transform: translateX(calc(var(--nav-tools-seg-index, 0) * 100%));
+	transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-tools-segment {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.5rem;
+	border-radius: 9999px;
+	color: var(--deep-text);
+	opacity: 0.55;
+	transition: opacity 0.15s ease-out;
+}
+
+.nav-tools-segment:hover {
+	opacity: 0.8;
+}
+
+.nav-tools-segment[aria-checked="true"] {
+	opacity: 1;
+}
+
+.nav-tools-segment__icon {
+	font-size: 0.95rem;
+}
+
+/* ============================================
+ * 主题图标形变
+ * 切主题走的是 View Transitions（setting-utils 的 runThemeMutation），整页 root 被
+ * 快照交叉淡入，元素身上的 CSS 过渡在快照期间是看不见的。给它独立的快照组，
+ * 让它按参考实现里光芒那套「转 90° + 缩到 0.4」自己转着换，才是这条路径上唯一
+ * 看得见的动效。不支持 VT 的浏览器由 ThemeMorphIcon.astro 内的 CSS 过渡接管。
+ * ============================================ */
+.nav-tools-item .theme-morph {
+	view-transition-name: nav-theme-icon;
+}
+
+::view-transition-group(nav-theme-icon) {
+	animation-duration: 0.45s;
+	animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* 图标是透明底的描边图形，默认的 multiply / screen 混合会让线条发灰 */
+::view-transition-image-pair(nav-theme-icon) {
+	mix-blend-mode: normal;
+}
+::view-transition-old(nav-theme-icon) {
+	animation: nav-theme-icon-out 0.2s ease-in forwards;
+}
+::view-transition-new(nav-theme-icon) {
+	animation: nav-theme-icon-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes nav-theme-icon-out {
+	to {
+		opacity: 0;
+		transform: rotate(-90deg) scale(0.4);
+	}
+}
+@keyframes nav-theme-icon-in {
+	from {
+		opacity: 0;
+		transform: rotate(90deg) scale(0.4);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(nav-theme-icon),
+	::view-transition-old(nav-theme-icon),
+	::view-transition-new(nav-theme-icon) {
+		animation: none;
+	}
+}
+
+/* ============================================
+ * 公告弹窗：这里只留公告自己的内容样式（标题图标与列表条目）。
+ * 弹窗外壳 —— 遮罩、面板、标题行、正文滚动、底部按钮、进出动效、窄屏收窄 ——
+ * 全部复用 .privacy-* 那套（src/styles/components/privacy-modal.css），
+ * 站点协议弹窗用的也是它，不再抄第二份数值。
+ * ============================================ */
+/* .privacy-title 不是 flex 容器，铃铛和标题会各占一行；公告标题要并排 */
+.nav-announcement-title {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.nav-announcement-title-icon {
+	font-size: 1.2rem;
+	opacity: 0.75;
+}
+
+.nav-announcement-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.nav-announcement-item {
+	padding: 0.75rem 0.875rem;
+	border: 1px solid var(--card-border);
+	border-radius: 0.625rem;
+}
+
+.nav-announcement-item__header {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.nav-announcement-item__tag {
+	padding: 0.1rem 0.45rem;
+	font-size: 0.65rem;
+	font-weight: 600;
+	border-radius: 9999px;
+	background-color: color-mix(in oklch, var(--deep-text) 12%, transparent);
+}
+
+.nav-announcement-item__title {
+	font-size: 0.9rem;
+	font-weight: 600;
+}
+
+.nav-announcement-item__time {
+	margin-left: auto;
+	font-size: 0.7rem;
+	opacity: 0.6;
+}
+
+.nav-announcement-item__content {
+	margin-top: 0.4rem;
+	font-size: 0.82rem;
+	line-height: 1.6;
+	opacity: 0.85;
+}
+
+.nav-announcement-item__link {
+	display: inline-flex;
+	align-items: center;
+	margin-top: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nav-tools-panel,
+	.nav-tools-item,
+	.nav-tools-highlight,
+	.nav-tools-thumb,
+	.nav-tools-segment {
+		transition: none !important;
+	}
+
+	/* 只保留有无，不保留位移与缩放；药丸仍需 translate 落位，不能清掉 */
+	.nav-tools-panel,
+	.nav-tools-item {
+		transform: none !important;
+	}
+}

@@ -2,12 +2,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { URL } = require('node:url');
-const { validateApplication, isPublicAddress, hasBacklink, fetchPublicPage } = require('./friend-policy.cjs');
+const { chromium } = require('playwright');
 
-const FRIENDS_CONFIG_RELATIVE_PATH = 'src/data/friends.json';
+const FRIENDS_CONFIG_RELATIVE_PATH = 'src/config/friendsConfig.ts';
 
-// 与友链页面共享已有站点资料。
-const SITE_INFO = require('../../src/data/friend-site.json');
+// 站点信息 - 请根据你的实际站点信息修改
+const SITE_INFO = {
+	name: 'MmzMing',
+	url: 'https://tblog.mmzhiku.xyz',
+	avatar: 'https://tblog.mmzhiku.xyz/favicon/MyLogo.ico',
+	desc: 'MmzMing的博客',
+};
 
 const DEFAULT_TAG = 'Blog';
 
@@ -37,7 +42,6 @@ function parseIssueBody(body) {
 		friend_page_url: '',
 		site_desc: '',
 		site_avatar: '',
-		site_image: '',
 		site_tag: DEFAULT_TAG,
 	};
 
@@ -63,9 +67,6 @@ function parseIssueBody(body) {
 				break;
 			case 'site_avatar':
 				data.site_avatar = normalizeUrl(trimmed);
-				break;
-			case 'site_image':
-				data.site_image = normalizeUrl(trimmed);
 				break;
 			case 'site_tag':
 				data.site_tag = trimmed || DEFAULT_TAG;
@@ -97,10 +98,6 @@ function parseIssueBody(body) {
 			pendingField = 'site_avatar';
 			continue;
 		}
-		if (/^#+\s*(封面图片|封面图|封面)/.test(line)) {
-			pendingField = 'site_image';
-			continue;
-		}
 		if (/^#+\s*(网站标签|标签|分类)/.test(line)) {
 			pendingField = 'site_tag';
 			continue;
@@ -122,7 +119,6 @@ function parseIssueBody(body) {
 			else if (/友链页面|友链地址/.test(key)) assignField('friend_page_url', value);
 			else if (/描述|简介/.test(key)) assignField('site_desc', value);
 			else if (/头像|图标/.test(key)) assignField('site_avatar', value);
-			else if (/封面/.test(key)) assignField('site_image', value);
 			else if (/标签|分类/.test(key)) assignField('site_tag', value);
 		}
 	}
@@ -155,14 +151,49 @@ function extractTags(block) {
 }
 
 function parseFriendsConfig(content) {
- const data=JSON.parse(content);
- if(!Array.isArray(data)) throw new Error("友链数据必须为数组");
- return data;
+	const listMatch = content.match(/export const friendsConfig: FriendLink\[\] = \[([\s\S]*?)\n\];/);
+	if (!listMatch) {
+		throw new Error('未找到 friendsConfig 数组，请检查 src/config/friendsConfig.ts 的格式。');
+	}
+
+	const friendBlocks = [...listMatch[1].matchAll(/\{([\s\S]*?)\n\t\},?/g)].map((item) => item[1]);
+	return friendBlocks.map((block) => ({
+		title: extractString(block, 'title'),
+		imgurl: extractString(block, 'imgurl'),
+		desc: extractString(block, 'desc'),
+		siteurl: extractString(block, 'siteurl'),
+		tags: extractTags(block),
+		weight: extractNumber(block, 'weight', 5),
+		enabled: extractBoolean(block, 'enabled', true),
+	}));
+}
+
+function renderFriend(friend, indent) {
+	const tags = (friend.tags && friend.tags.length ? friend.tags : [DEFAULT_TAG])
+		.map((tag) => `"${escapeString(tag)}"`)
+		.join(', ');
+
+	const lines = [
+		`${indent}{`,
+		`${indent}\ttitle: "${escapeString(friend.title)}",`,
+		`${indent}\timgurl: "${escapeString(friend.imgurl)}",`,
+		`${indent}\tdesc: "${escapeString(friend.desc)}",`,
+		`${indent}\tsiteurl: "${escapeString(friend.siteurl)}",`,
+		`${indent}\ttags: [${tags}],`,
+		`${indent}\tweight: ${Number.isFinite(friend.weight) ? friend.weight : 5},`,
+		`${indent}\tenabled: ${friend.enabled !== false},`,
+		`${indent}},`,
+	];
+
+	return lines.join('\n');
 }
 
 function updateFriendsConfig(repoRoot, data) {
 	const filePath = path.join(repoRoot, FRIENDS_CONFIG_RELATIVE_PATH);
 	const content = fs.readFileSync(filePath, 'utf8');
+	const eol = content.includes('\r\n') ? '\r\n' : '\n';
+	const indentMatch = content.match(/\n(\s*)\{/);
+	const indent = indentMatch ? indentMatch[1] : '\t';
 
 	const friends = parseFriendsConfig(content);
 	const normalizedUrl = trimTrailingSlash(data.site_url);
@@ -172,18 +203,26 @@ function updateFriendsConfig(repoRoot, data) {
 		imgurl: data.site_avatar || `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(data.site_name)}`,
 		desc: data.site_desc || '',
 		siteurl: data.site_url,
-		image: data.site_image || '',
-		...(data.friend_page_url ? { linkpage: data.friend_page_url } : {}),
 		tags: [data.site_tag || DEFAULT_TAG],
 		weight: 5,
 		enabled: true,
 	};
 
 	const existingIndex = friends.findIndex((friend) => trimTrailingSlash(friend.siteurl) === normalizedUrl);
-	if (existingIndex >= 0) throw new Error('站点已存在，更新资料请联系站长人工审核');
-	friends.push(nextFriend);
+	if (existingIndex >= 0) {
+		friends[existingIndex] = nextFriend;
+	} else {
+		friends.push(nextFriend);
+	}
 
-	const updatedContent = JSON.stringify(friends, null, 2) + "\n";
+	const renderedFriends = friends
+		.map((friend) => renderFriend(friend, indent))
+		.join(eol);
+
+	const updatedContent = content.replace(
+		/export const friendsConfig: FriendLink\[\] = \[[\s\S]*?\n\];/,
+		`export const friendsConfig: FriendLink[] = [${eol}${renderedFriends}${eol}];`
+	);
 
 	const changed = updatedContent !== content;
 	if (changed) {
@@ -216,17 +255,86 @@ function formatFriendsConfig(repoRoot) {
 		process.platform === "win32" ? "biome.cmd" : "biome"
 	);
 	if (!fs.existsSync(biomeBinary)) {
-		throw new Error("未找到 Biome 可执行文件，无法格式化 friends.json。");
+		throw new Error("未找到 Biome 可执行文件，无法格式化 friendsConfig.ts。");
 	}
 	run(biomeBinary, ["format", "--write", FRIENDS_CONFIG_RELATIVE_PATH], { cwd: repoRoot });
 }
 
-async function validateFriendPage(pageUrl, siteUrl) {
- try {
-  const response = await fetchPublicPage(pageUrl, new URL(siteUrl).origin);
-  const ok = response.status >= 200 && response.status < 300;
-  return { ok: ok && hasBacklink(response.content, SITE_INFO.url), kind: ok ? 'missing-backlink' : 'unreachable', actualUrl: response.actualUrl, pageTitle: '', statusCode: response.status };
- } catch (error) { return {ok:false,kind:'unreachable',actualUrl:pageUrl,error:error.message}; }
+async function validateFriendPage(pageUrl) {
+	const browser = await chromium.launch({
+		headless: true,
+		args: ['--no-sandbox'],
+	});
+	const context = await browser.newContext({
+		userAgent:
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+	});
+	const page = await context.newPage();
+
+	let response = null;
+	let lastError = null;
+
+	try {
+		for (let index = 0; index < 3; index += 1) {
+			try {
+				response = await page.goto(pageUrl, {
+					waitUntil: 'domcontentloaded',
+					timeout: 12000,
+				});
+				if (response && response.ok()) break;
+				lastError = `HTTP ${response ? response.status() : 'unknown'}`;
+			} catch (error) {
+				lastError = error.message || '无法访问';
+			}
+			if (index < 2) {
+				await page.waitForTimeout(2000);
+			}
+		}
+
+		const actualUrl = page.url() || pageUrl;
+		const pageTitle = await page.title();
+		const statusCode = response ? response.status() : null;
+
+		if (!response || !response.ok()) {
+			return {
+				ok: false,
+				kind: 'unreachable',
+				actualUrl,
+				pageTitle,
+				statusCode,
+				error: lastError || '无法访问页面',
+			};
+		}
+
+		await page.waitForTimeout(3000);
+		const content = await page.content();
+		const allLinks = await page.evaluate(() => {
+			return Array.from(document.querySelectorAll('a[href]')).map((item) => item.href);
+		});
+
+		const joined = `${content}\n${allLinks.join('\n')}`.toLowerCase();
+		const backlinkHost = trimTrailingSlash(SITE_INFO.url).replace(/^https?:\/\//, '').toLowerCase();
+		const hasBacklink = joined.includes(backlinkHost) || joined.includes(SITE_INFO.name.toLowerCase());
+
+		if (!hasBacklink) {
+			return {
+				ok: false,
+				kind: 'missing-backlink',
+				actualUrl,
+				pageTitle,
+				statusCode,
+			};
+		}
+
+		return {
+			ok: true,
+			actualUrl,
+			pageTitle,
+			statusCode,
+		};
+	} finally {
+		await browser.close();
+	}
 }
 
 async function addLabels(github, owner, repo, issueNumber, labels) {
@@ -343,8 +451,7 @@ module.exports = async function processFriendRequest({ github, context }) {
 			return;
 		}
 
-		validateApplication(formData);
-		const validation = await validateFriendPage(formData.friend_page_url, formData.site_url);
+		const validation = await validateFriendPage(formData.friend_page_url);
 
 		if (!validation.ok) {
 			const failureMessage =
@@ -396,8 +503,7 @@ module.exports = async function processFriendRequest({ github, context }) {
 - 名称: ${formData.site_name}
 - 链接: ${formData.site_url}
 - 描述: ${formData.site_desc || '无'}
-- 头像: ${formData.site_avatar || updateResult.friend.imgurl}
-${formData.site_image ? `- 封面图: ${formData.site_image}\n` : ''}`
+- 头像: ${formData.site_avatar || updateResult.friend.imgurl}`
 			: `✅ 友链信息已经是最新状态，无需重复提交。
 
 **网站**：${formData.site_name}
@@ -413,7 +519,6 @@ ${formData.site_image ? `- 封面图: ${formData.site_image}\n` : ''}`
 			state: 'closed',
 			state_reason: 'completed',
 		});
-		return { changed: committed };
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error(message);
@@ -429,5 +534,3 @@ ${formData.site_image ? `- 封面图: ${formData.site_image}\n` : ''}`
 		throw error;
 	}
 };
-
-module.exports.helpers = {validateApplication,isPublicAddress,hasBacklink,updateFriendsConfig};

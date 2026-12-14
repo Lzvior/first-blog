@@ -14,7 +14,7 @@ import type { CoverImageConfig } from "../types/config";
  * // 文章 Frontmatter 示例：
  * ---
  * title: 文章标题
- * image: ./assets/cover.webp   # 相对文章的本地图，构建期会转码并生成 srcset
+ * image: ./assets/cover.webp   # 相对文章的本地图，构建期会转码为统一尺寸
  * ---
  */
 export const coverImageConfig: CoverImageConfig = {
@@ -32,7 +32,7 @@ export const coverImageConfig: CoverImageConfig = {
 		],
 		// API失败时的回退图片路径（以/开头的public目录路径），仅在 enable 为 true 时生效。
 		// 只服务于随机封面图，与 siteConfig.defaultOgImage（SEO 结构化数据用的站点默认 OG 图）是两回事
-		fallback: "/assets/images/aut.webp",
+		fallback: "/assets/images/aut-master.webp",
 		// 是否显示封面加载动画
 		showLoading: true,
 	},

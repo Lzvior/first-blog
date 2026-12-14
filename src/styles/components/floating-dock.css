@@ -57,6 +57,138 @@ a.dock-btn {
 }
 
 .dock-drawer { z-index: 70; }
+
+/* 目录抽屉：贴住视窗底部的宽面板，顶部圆角，列表在内部滚动。 */
+.dock-drawer-toc {
+	left: 50%;
+	right: auto;
+	bottom: 0;
+	width: min(48rem, calc(100vw - 2.5rem));
+	max-height: min(70vh, 34rem);
+	padding: 0.75rem 1.5rem max(1.25rem, env(safe-area-inset-bottom));
+	overflow: visible;
+	background: var(--card-surface);
+	border: 1px solid var(--line-divider);
+	border-bottom: 0;
+	border-radius: 1.25rem 1.25rem 0 0;
+	box-shadow: 0 -18px 40px -28px rgb(0 0 0 / 0.45);
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	visibility: visible;
+	opacity: 1;
+	transform: translateX(-50%);
+	transform-origin: bottom center;
+	will-change: transform, height;
+	transition:
+		opacity 0.22s ease,
+		transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+		height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+		max-height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s linear;
+}
+
+.dock-drawer-toc[data-dragging] {
+	user-select: none;
+	transition: none !important;
+}
+
+.dock-drawer-grabber {
+	display: flex;
+	width: 100%;
+	height: 1.25rem;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	margin: -0.25rem 0 0.25rem;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: grab;
+	touch-action: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.dock-drawer-grabber-bar {
+	width: 2.75rem;
+	height: 0.25rem;
+	border-radius: 999px;
+	background: var(--line-divider);
+	transition:
+		background-color 0.18s ease,
+		width 0.18s ease;
+}
+
+.dock-drawer-grabber:hover .dock-drawer-grabber-bar,
+.dock-drawer-grabber:focus-visible .dock-drawer-grabber-bar {
+	background: var(--content-meta);
+}
+
+.dock-drawer-grabber:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+	border-radius: var(--radius-small);
+}
+
+.dock-drawer-toc[data-dragging] .dock-drawer-grabber {
+	cursor: grabbing;
+}
+
+/* 目录抽屉：干净的面板表面，顶部圆角，底边贴合视口。 */
+.dock-drawer-toc.dock-drawer-closed {
+	visibility: hidden;
+	opacity: 0;
+	transform: translate(-50%, 100%);
+	transition:
+		opacity 0.18s ease,
+		transform 0.3s cubic-bezier(0.4, 0, 1, 1),
+		visibility 0s linear 0.3s;
+}
+
+/* 平板宽度下让开右侧悬浮坞，面板改用左右边缘定位，宽度随之收缩。 */
+@media (max-width: 1023px) {
+	.dock-drawer-toc {
+		left: 1.25rem;
+		right: 5.5rem;
+		width: auto;
+		transform: none;
+	}
+
+	.dock-drawer-toc.dock-drawer-closed {
+		transform: translateY(100%);
+	}
+}
+
+/* 目录项悬停：与右侧大纲面板一致，用柔和背景高亮，不画实线边框、不做横向位移。 */
+.dock-drawer-toc .toc-item {
+	transition:
+		background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		color 140ms ease,
+		border-color 120ms ease;
+}
+
+.dock-drawer-toc .toc-item:hover,
+.dock-drawer-toc .toc-item:focus-visible {
+	background: var(--btn-plain-bg-hover);
+	border-color: transparent !important;
+	transform: none;
+}
+
+.dock-drawer-toc .dock-drawer-title {
+	flex: none;
+	align-items: center;
+	gap: 0.625rem;
+	margin-bottom: 0.5rem;
+	padding-bottom: 0.75rem;
+	border-bottom: 1px solid var(--line-divider);
+	color: var(--deep-text);
+	font-size: 1.125rem;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: 0;
+}
+
 .dock-drawer-title {
 	display: flex;
 	align-items: center;
@@ -69,6 +201,14 @@ a.dock-btn {
 	letter-spacing: 0;
 }
 
+/* 目录列表：标题固定，列表内部滚动。 */
+.dock-drawer-toc .dock-toc-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: none;
+	overscroll-behavior: contain;
+}
+
 .dock-drawer-title-icon {
 	width: 1.875rem;
 	height: 1.875rem;
@@ -76,76 +216,15 @@ a.dock-btn {
 	color: var(--primary);
 }
 
-/* ============================================
-   浮动工具栏 — 公告抽屉多卡片
-   ============================================ */
-
-.dock-announcement-list {
-	display: flex;
-	flex-direction: column;
-	gap: 0.75rem;
-	max-height: 50vh;
-	overflow-y: auto;
-	-webkit-overflow-scrolling: touch;
-	padding-right: 0.25rem;
+.dock-drawer-toc .dock-drawer-title-icon {
+	width: 1.5rem;
+	height: 1.5rem;
 }
 
-.dock-announcement-card {
-	display: flex;
-	flex-direction: column;
-	gap: 0.375rem;
-	padding: 0.875rem;
-	border: 1px solid var(--line-divider);
-	border-radius: 0.5rem;
-	background: transparent;
-}
-
-.dock-announcement-card__header {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	flex-wrap: wrap;
-}
-
-.dock-announcement-card__tag {
-	font-size: 0.6875rem;
-	font-weight: 700;
-	padding: 0.125rem 0.375rem;
-	border: 1px solid var(--deep-text);
-	color: var(--deep-text);
-	background: var(--page-bg);
-	line-height: 1;
-	flex-shrink: 0;
-}
-
-.dock-announcement-card__title {
-	font-size: 0.9375rem;
-	font-weight: 700;
-	color: var(--deep-text);
-	line-height: 1.2;
-}
-
-.dock-announcement-card__time {
-	font-size: 0.75rem;
-	color: var(--content-meta);
-	font-family: ui-monospace, SFMono-Regular, monospace;
-}
-
-.dock-announcement-card__content {
-	font-size: 0.8125rem;
-	line-height: 1.5;
-	color: var(--text-normal);
-	margin: 0;
-}
-
-.dock-announcement-card__link {
-	margin-top: 0.25rem;
-	align-self: flex-start;
-}
-
-/* ============================================
-   音乐按钮播放时旋转
-   ============================================ */
-.dock-btn-music.is-playing .dock-btn-icon {
-	animation: spin-slow 3s linear infinite;
+@media (prefers-reduced-motion: reduce) {
+	.dock-drawer-toc,
+	.dock-drawer-toc.dock-drawer-closed,
+	.dock-drawer-toc .toc-item {
+		transition: none !important;
+	}
 }

@@ -1,5 +1,5 @@
 import type { SwupInstance, SwupRuntimeState } from "@/types/swup";
-import type { ArticleOutlineRailRuntime } from "@/utils/article-outline-controller";
+import type { ArticleTocPanelRuntime } from "@/utils/article-toc-panel-controller";
 
 declare global {
 	interface Document {
@@ -33,9 +33,7 @@ declare global {
 		floatingTOCListenersInitialized?: boolean;
 		/** 由 PrivacyModal 挂上，供 Footer 的 inline onclick 调用 */
 		openPrivacyModal?: () => void;
-		/** 由 UserAgreementModal 挂上，供 Footer 的 inline onclick 调用 */
-		openUserAgreementModal?: () => void;
-		__articleOutlineRailRuntime?: ArticleOutlineRailRuntime;
+		__articleTocPanelRuntime?: ArticleTocPanelRuntime;
 		__searchLoadersReady?: boolean;
 		__searchModalMounted?: boolean;
 		__guestbookLoadersReady?: boolean;
@@ -54,6 +52,8 @@ declare global {
 		};
 		__fireflyMusic?: {
 			init: () => Promise<void>;
+			/** 当前音频峰值（0..1），供灵动岛波形形变使用；不支持时返回 0。 */
+			getPeak: () => number;
 			getState: () => {
 				playlist: Array<{
 					name: string;
@@ -84,13 +84,6 @@ declare global {
 				currentLrcIndex: number;
 				initialized: boolean;
 				error: string | null;
-				config: {
-					i18n?: {
-						loadingLyrics?: string;
-						noLyrics?: string;
-						failedLyrics?: string;
-					};
-				} & Record<string, unknown>;
 			};
 			togglePlay: () => void;
 			playNext: () => void;

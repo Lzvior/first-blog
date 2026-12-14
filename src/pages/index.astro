@@ -1,34 +1,52 @@
 ---
+import HeroDialogue from "@components/layout/HeroDialogue.astro";
 import HomeBlinds from "@components/layout/HomeBlinds.astro";
 import HomeDataLayer from "@components/layout/HomeDataLayer.astro";
 import HomeHero from "@components/layout/HomeHero.astro";
 import HomeMobile from "@components/layout/HomeMobile.astro";
-import HomeSmoothScroll from "@components/layout/HomeSmoothScroll.astro";
-import HomeTicker from "@components/layout/HomeTicker.astro";
 import SiteStructuredData from "@/components/seo/SiteStructuredData.astro";
-import { siteConfig } from "@/config";
+import { homeConfig, siteConfig } from "@/config";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
+import { url } from "@/utils/url-utils";
 import "@/styles/components/home-data-layer.css";
 import "@/styles/components/home-hero-dialogue.css";
 import "@/styles/components/home-hero.css";
 import "@/styles/components/home-section.css";
-import "@/styles/components/home-ticker.css";
 import "@/styles/components/home-mobile.css";
 import "@/styles/components/home-blinds.css";---
 
 <MainGridLayout
-	title={siteConfig.title}
+	title="Java 后端与 AI 工程实践"
 	description={siteConfig.description}
 	hasOwnH1={true}
 	sidebarPosition="none"
 >
 	<SiteStructuredData slot="head" />
-	<div class="home-page home-page--motion-pending">
+	<!-- 首屏主图是 LCP 元素，DOM 里又排在拼图之后才出现，这里提前拉取；
+	     拼图切片用的是同一 URL，命中同一份缓存 -->
+	<link
+		slot="head"
+		rel="preload"
+		href={url(homeConfig.hero.photo.main.image)}
+		as="image"
+		type="image/avif"
+		fetchpriority="high"
+	/>
+	<!-- 封面副标题的手写字体只在首页用到，提前拉取避免首屏出现楷体回退再换字 -->
+	<link
+		slot="head"
+		rel="preload"
+		href={url("/fonts/hong-lei-zhuo-shu-cover-note.woff2")}
+		as="font"
+		type="font/woff2"
+		crossorigin
+	/>
+	<div class="home-page">
 		<HomeHero />
-		<HomeTicker />
 		<HomeDataLayer />
+		{/* 左下角角色是 sticky 的，必须排在第二层之后，才会一路停到第二层底部 */}
+		<HeroDialogue />
 		<HomeBlinds />
 		<HomeMobile />
-		<HomeSmoothScroll />
 	</div>
 </MainGridLayout>

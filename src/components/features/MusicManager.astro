@@ -34,24 +34,9 @@ const managerConfigStr = JSON.stringify({
 	localPlaylist: localPlaylist,
 	volume: config.volume ?? 0.7,
 	playMode: config.playMode ?? "list",
-	showLyrics: config.showLyrics ?? true,
 	i18n: {
-		noPlaying: i18n(I18nKey.musicNoPlaying),
-		lyrics: i18n(I18nKey.musicLyrics),
-		volume: i18n(I18nKey.musicVolume),
-		playMode: i18n(I18nKey.musicPlayMode),
-		prev: i18n(I18nKey.musicPrev),
-		next: i18n(I18nKey.musicNext),
-		playlist: i18n(I18nKey.musicPlaylist),
-		noLyrics: i18n(I18nKey.musicNoLyrics),
-		loadingLyrics: i18n(I18nKey.musicLoadingLyrics),
-		failedLyrics: i18n(I18nKey.musicFailedLyrics),
 		noSongs: i18n(I18nKey.musicNoSongs),
 		error: i18n(I18nKey.musicError),
-		play: i18n(I18nKey.musicPlay),
-		pause: i18n(I18nKey.musicPause),
-		progress: i18n(I18nKey.musicProgress),
-		noCover: i18n(I18nKey.musicNoCover),
 	},
 });
 ---
@@ -71,25 +56,108 @@ const managerConfigStr = JSON.stringify({
         return min + ':' + (sec < 10 ? '0' : '') + sec;
     }
 
+    // 网易云/Meting 的歌词把译文并进行尾括号：`原文 (译文)`。
+    // 只在括号位于行尾、内容非空、且与正文文字体系不同时视为译文，
+    // 并排除 (Live) / (feat. xxx) / 和声等本来就属于歌词的括号标记。
+    var TRANSLATION_MARKER_RE = /\b(instrumental|interlude|acoustic|version|remix|live|feat|prod|inst|ver|edit|cover|demo|bonus|intro|outro|solo|short|long|tv\s*size)\b|和声|伴奏|纯音乐|间奏|合唱|念白/i;
+    var PAREN_TAIL_RE = /\s*([（(])([^（）()]+)([)）])\s*$/;
+
+    function scriptFamily(str) {
+        if (/[\u3040-\u30ff\u31f0-\u31ff]/.test(str)) return 'ja';
+        if (/[\uac00-\ud7af]/.test(str)) return 'ko';
+        if (/[\u3400-\u9fff]/.test(str)) return 'zh';
+        if (/[a-z]/i.test(str)) return 'latin';
+        return 'other';
+    }
+
+    // 日文歌里的英文和声（(Oh-oh)）不能当译文；反过来中英互译要能拆开
+    function isLikelyTranslation(main, inner) {
+        var outer = scriptFamily(main);
+        var innerFamily = scriptFamily(inner);
+        if (innerFamily === 'other' || innerFamily === outer) return false;
+        if (outer === 'ja') return innerFamily === 'zh';
+        if (outer === 'ko') return innerFamily === 'zh' || innerFamily === 'ja';
+        return true;
+    }
+
+    // 返回 { text, translation, raw }；raw 是带括号的原始片段，供逐词数据同步裁剪
+    function splitLyricTranslation(text) {
+        var match = text.match(PAREN_TAIL_RE);
+        if (!match) return { text: text, translation: null, raw: '' };
+        var inner = match[2].trim();
+        var main = text.slice(0, match.index).trim();
+        if (!main || !inner || TRANSLATION_MARKER_RE.test(inner)
+            || !isLikelyTranslation(main, inner)) {
+            return { text: text, translation: null, raw: '' };
+        }
+        return { text: main, translation: inner, raw: match[0].trim() };
+    }
+
+    // 逐词标签的译文落在最后一个词段；裁掉它才能让词时间和可见字符一致。
+    // 括号跨词段、无法安全裁剪时退回整行匀速揭示，不保留错位的词时间。
+    function stripTranslationFromWords(words, raw) {
+        if (!words || words.length === 0 || !raw) return words;
+        var last = words[words.length - 1];
+        if (last.text.slice(-raw.length) !== raw) return null;
+        last.text = last.text.slice(0, last.text.length - raw.length).trim();
+        if (!last.text) words.pop();
+        return words.length > 0 ? words : null;
+    }
+
+    // 增强型 LRC 的逐词时间标签 <mm:ss.xx> 与整行 [mm:ss.xx] 分开解析。
+    // 逐词标签只在单行时间戳时启用：同一行有多个时间戳的副本无法安全平移到词时间，
+    // 这类行退回整行时间，由展示层按行时长匀速逐字揭示。
     function parseLRC(lrc) {
         if (!lrc) return [];
         var lines = lrc.split('\n');
         var result = [];
         var timeReg = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/g;
+        var wordReg = /<(\d{2}):(\d{2})\.(\d{2,3})>/g;
+
+        function toSeconds(match) {
+            return parseInt(match[1]) * 60 + parseInt(match[2])
+                + parseInt(match[3]) / (match[3].length === 3 ? 1000 : 100);
+        }
+
         lines.forEach(function (line) {
             var matches = Array.from(line.matchAll(timeReg));
-            if (matches.length > 0) {
-                var text = line.replace(timeReg, '').trim();
-                if (text) {
-                    matches.forEach(function (match) {
-                        var m = parseInt(match[1]);
-                        var s = parseInt(match[2]);
-                        var ms = parseInt(match[3]);
-                        var time = m * 60 + s + ms / (match[3].length === 3 ? 1000 : 100);
-                        result.push({ time: time, text: text });
+            if (matches.length === 0) return;
+
+            var body = line.replace(timeReg, '');
+            var plain = body.replace(wordReg, '').trim();
+            if (!plain) return;
+
+            var split = splitLyricTranslation(plain);
+            var text = split.text;
+
+            var words = null;
+            if (matches.length === 1) {
+                var wordMatches = Array.from(body.matchAll(wordReg));
+                if (wordMatches.length > 0) {
+                    words = [];
+                    var lead = body.slice(0, wordMatches[0].index).trim();
+                    if (lead) words.push({ time: toSeconds(matches[0]), text: lead });
+                    wordMatches.forEach(function (wordMatch, i) {
+                        var segStart = wordMatch.index + wordMatch[0].length;
+                        var segEnd = i + 1 < wordMatches.length
+                            ? wordMatches[i + 1].index
+                            : body.length;
+                        var seg = body.slice(segStart, segEnd).trim();
+                        if (seg) words.push({ time: toSeconds(wordMatch), text: seg });
                     });
+                    if (split.translation) {
+                        words = stripTranslationFromWords(words, split.raw);
+                    }
+                    if (!words || words.length === 0) words = null;
                 }
             }
+
+            matches.forEach(function (match) {
+                var item = { time: toSeconds(match), text: text };
+                if (split.translation) item.translation = split.translation;
+                if (words) item.words = words;
+                result.push(item);
+            });
         });
         return result.sort(function (a, b) { return a.time - b.time; });
     }
@@ -97,20 +165,64 @@ const managerConfigStr = JSON.stringify({
     // ── Audio element (persistent, attached to body) ────────
     var audio = document.getElementById('firefly-music-audio') || document.createElement('audio');
     audio.id = 'firefly-music-audio';
-    audio.crossOrigin = 'anonymous';
     audio.style.display = 'none';
     if (!audio.parentNode) document.body.appendChild(audio);
 
-    var savedVolume = null;
-    try { savedVolume = localStorage.getItem('music-player-volume'); } catch { /* Use configured volume. */ }
+    // ── 频谱分析（惰性创建）────────────────────────────────
+    // 灵动岛收起态的波形形变与律动条复用同一份峰值数据。AudioContext 必须在
+    // 用户手势后创建/恢复，否则浏览器会自动挂起；跨域音源接 Analyser 会让
+    // MediaElementSource 静音，所以只在同源（local 模式）时接入，其余回落到
+    // 基于播放状态的合成波形（由控制器侧兜底）。
+    var audioCtx = null;
+    var analyser = null;
+    var freqData = null;
+    function ensureAnalyser() {
+        if (analyser || audioCtx) return;
+        var src = audio.currentSrc || audio.src || '';
+        if (src && /^https?:/.test(src)) {
+            try {
+                if (new URL(src, location.href).origin !== location.origin) return;
+            } catch (e) { return; }
+        }
+        // webkitAudioContext 是 Safari 旧版前缀，lib.dom 没有声明，这里给 window 补一次局部类型
+        var legacyWindow = /** @type {Window & { webkitAudioContext?: typeof AudioContext }} */ (
+            window
+        );
+        var AudioCtor = window.AudioContext || legacyWindow.webkitAudioContext;
+        if (!AudioCtor) return;
+        try {
+            audioCtx = new AC();
+            var source = audioCtx.createMediaElementSource(audio);
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256;
+            analyser.smoothingTimeConstant = 0.8;
+            source.connect(analyser);
+            analyser.connect(audioCtx.destination);
+            freqData = new Uint8Array(analyser.frequencyBinCount);
+        } catch (e) {
+            analyser = null;
+            audioCtx = null;
+            freqData = null;
+        }
+    }
+    function getPeak() {
+        if (!analyser || !freqData || state.isPlaying === false) return 0;
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+        analyser.getByteFrequencyData(freqData);
+        var sum = 0;
+        var n = Math.min(freqData.length, 48);
+        for (var i = 0; i < n; i++) sum += freqData[i];
+        return n ? Math.min(1, (sum / n) / 150) : 0;
+    }
+
     // ── State ────────────────────────────────────────────────
     var state = {
         playlist: [],
         currentIndex: 0,
         isPlaying: false,
         playMode: 0, // 0: list, 1: one, 2: random
-        volume: savedVolume !== null
-            ? parseFloat(savedVolume)
+        volume: localStorage.getItem('music-player-volume') !== null
+            ? parseFloat(localStorage.getItem('music-player-volume'))
             : (config.volume || 0.7),
         isMuted: false,
         lyrics: [],
@@ -222,6 +334,7 @@ const managerConfigStr = JSON.stringify({
         emit('fm:track', { index: index, track: track, autoPlay: !!autoPlay });
 
         if (autoPlay) {
+            ensureAnalyser();
             audio.play().then(function () {
                 state.isPlaying = true;
                 emit('fm:play-state', { isPlaying: true });
@@ -237,6 +350,7 @@ const managerConfigStr = JSON.stringify({
     // ── Playback controls ────────────────────────────────────
     function togglePlay() {
         if (audio.paused) {
+            ensureAnalyser();
             audio.play().then(function () {
                 state.isPlaying = true;
                 emit('fm:play-state', { isPlaying: true });
@@ -288,7 +402,7 @@ const managerConfigStr = JSON.stringify({
         state.isMuted = false;
         audio.volume = val;
         audio.muted = false;
-        try { localStorage.setItem('music-player-volume', val.toString()); } catch { /* Playback still works without saved preferences. */ }
+        localStorage.setItem('music-player-volume', val.toString());
         emit('fm:volume', { volume: val, isMuted: false });
     }
 
@@ -413,6 +527,7 @@ const managerConfigStr = JSON.stringify({
     // ── Public API ───────────────────────────────────────────
     window.__fireflyMusic = {
         init: init,
+        getPeak: getPeak,
         getState: function () {
             var track = state.playlist[state.currentIndex] || null;
             return {
@@ -432,8 +547,7 @@ const managerConfigStr = JSON.stringify({
                 lyricsStatus: state.lyricsStatus,
                 currentLrcIndex: state.currentLrcIndex,
                 initialized: state.initialized,
-                error: state.error,
-                config: config
+                error: state.error
             };
         },
         togglePlay: togglePlay,

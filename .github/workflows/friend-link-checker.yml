@@ -1,9 +1,5 @@
 name: 🤝 自动更新友链
 
-concurrency:
-  group: friend-request-updates
-  cancel-in-progress: false
-
 on:
   issues:
     types: [opened, reopened]
@@ -12,8 +8,6 @@ on:
 
 jobs:
   update-friends:
-    outputs:
-      changed: ${{ steps.process.outputs.changed }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -28,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -36,21 +30,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # playwright 仅服务友链脚本，依赖隔离在 .github/scripts 下，不进站点依赖
+      - name: Install friend-link script dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .github/scripts
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: .github/scripts
+
       - name: Process friend request
-        id: process
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const path = require('node:path');
             const handler = require(path.join(process.env.GITHUB_WORKSPACE, '.github/scripts/process-friend-request.cjs'));
-            const result = await handler({ github, context, core });
-            core.setOutput('changed', result?.changed === true ? 'true' : 'false');
-
-  refresh-friend-report:
-    needs: update-friends
-    if: needs.update-friends.outputs.changed == 'true'
-    permissions:
-      contents: write
-    uses: ./.github/workflows/friend-link-check.yml
-    secrets: inherit
+            await handler({ github, context, core });

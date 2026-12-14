@@ -12,6 +12,27 @@
 	border-bottom: 1px solid var(--line-divider);
 }
 
+/* 动效谱：与 collections.css 的工具导航手风琴同一套时序与曲线 */
+.friend-accordion {
+	--friend-panel-duration: 420ms;
+	--friend-content-duration: 460ms;
+	--friend-fade-in: 260ms;
+	--friend-fade-out: 160ms;
+	--friend-ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+	--friend-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+	--friend-content-lift: -0.375rem;
+	--friend-content-blur: 2px;
+	/* 裁剪窗口的横向余量：卡片悬停会左右各撑开 2.25rem，这里要留够，
+	   否则最左/最右一列的展开效果会被手风琴面板裁掉 */
+	--friend-card-bleed: 2.5rem;
+	/* 果冻回弹：只给卡片左右撑开用，文字与图片的变形不能跟着晃 */
+	--friend-card-ease: cubic-bezier(0.25, 1.75, 0.45, 1);
+	/* 平滑收尾：图片变形、卡片高度、描述展开都走这条，不冲过头 */
+	--friend-card-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+	/* 轻回弹：只给头像滚入与名字让位用，过冲量比果冻曲线小，不会压到文字 */
+	--friend-card-ease-roll: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
 /* 分组头部（点击展开/收起） */
 .friend-accordion-header {
 	display: flex;
@@ -26,12 +47,12 @@
 	border: none;
 }
 .friend-accordion-header:focus-visible {
-	outline: 2px solid #00a29b;
+	outline: 2px solid var(--article-title-marker);
 	outline-offset: 2px;
 	border-radius: 0.5rem;
 }
 
-/* 左侧青色胶囊长条 + 右侧紧贴分类标题 */
+/* 左侧主题色胶囊长条 + 右侧紧贴分类标题 */
 .friend-accordion-title-wrap {
 	position: relative;
 	display: flex;
@@ -47,7 +68,7 @@
 	width: 5px;
 	/* 胶囊形椭圆长条，纯色 */
 	border-radius: 999px;
-	background: #00a29b;
+	background: var(--article-title-marker);
 	/* 悬停时伸长（与文章列表标题长条一致） */
 	transform-origin: center;
 	transition: transform 180ms ease;
@@ -88,7 +109,7 @@
 	flex-shrink: 0;
 	color: oklch(0.6 0 0);
 	transition:
-		rotate 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+		rotate 360ms var(--friend-ease-spring),
 		color 0.2s ease;
 }
 .friend-accordion-header:hover .friend-accordion-arrow {
@@ -98,23 +119,48 @@
 	rotate: 180deg;
 }
 
-/* 展开/收起主体：grid-template-rows 过渡（合成层友好，60fps），贝塞尔缓动 */
+/* 展开/收起主体：grid-template-rows 当高度用（合成层友好，60fps）。
+   三层各司其职：body 收高度，body-inner 裁内容并管淡入淡出与无障碍树，card-grid 做下沉与失焦 */
 .friend-accordion-body {
 	display: grid;
 	grid-template-rows: 0fr;
-	transition: grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+	transition: grid-template-rows var(--friend-panel-duration) var(--friend-ease-settle);
 }
 .friend-accordion[data-open] .friend-accordion-body {
 	grid-template-rows: 1fr;
 }
 .friend-accordion-body-inner {
-	overflow: hidden;
+	/* 平时不裁切：悬停的卡片要能浮出面板、盖到下一组。
+	   只在展开/收起动画期间由 data-animating 临时收回来 */
+	overflow: visible;
 	min-height: 0;
+	/* 负 margin 换出等量 padding：裁剪框向两侧让出余量，卡片仍与标题严格左对齐 */
+	margin-inline: calc(var(--friend-card-bleed) * -1);
+	padding-inline: var(--friend-card-bleed);
+	/* 收起的面板要退出无障碍树与 Tab 序列，否则折叠着也能 Tab 进里面的链接。
+	   visibility 延后到面板收完才切隐藏，展开时立刻恢复可见 */
+	opacity: 0;
+	visibility: hidden;
+	transition:
+		opacity var(--friend-fade-out) linear,
+		visibility 0s linear var(--friend-panel-duration);
+}
+.friend-accordion[data-open] .friend-accordion-body-inner {
+	opacity: 1;
+	visibility: visible;
+	transition:
+		opacity var(--friend-fade-in) linear 80ms,
+		visibility 0s;
+}
+/* 高度动画期间必须裁切，否则卡片会在面板还没长高时先溢出到下方 */
+.friend-accordion[data-animating] .friend-accordion-body-inner {
+	overflow: hidden;
 }
 
-/* 展开后的卡片区域：与标题严格左对齐 */
+/* 展开后的卡片区域：只留上下留白，横向投影余量由 body-inner 的负 margin 提供；
+   上留白要盖住卡片描边与投影溢出的那一两像素 */
 .friend-accordion .friend-card-grid {
-	padding: 0.25rem 0 1.5rem;
+	padding: 0.5rem 0 1.5rem;
 }
 
 /* ---------------------------------- */
@@ -125,6 +171,20 @@
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	gap: 1rem;
+	translate: 0 var(--friend-content-lift);
+	filter: blur(var(--friend-content-blur));
+	transition:
+		translate 200ms var(--friend-ease-settle),
+		filter 200ms linear;
+}
+/* 面板起幅后再落位，带一点过冲；落位后 filter 收成 none 而不是 blur(0)，
+   否则整块网格永久留在合成层上，中文小字反锯齿会发糊 */
+.friend-accordion[data-open] .friend-card-grid {
+	translate: 0 0;
+	filter: none;
+	transition:
+		translate var(--friend-content-duration) var(--friend-ease-spring) 60ms,
+		filter var(--friend-panel-duration) linear;
 }
 @media (max-width: 1024px) {
 	.friend-card-grid {
@@ -137,211 +197,235 @@
 	}
 }
 
-.friend-card {
+/* 悬停的卡片会盖到下一组，整块网格要抬一层，否则会被后面的分组压住。
+   这里用网格自身的 :hover 而不是 :has(.friend-card:hover)：后者每次进出卡片
+   都要重新遍历整块网格做样式失效，快速切换时会有明显顿感 */
+.friend-card-grid:hover {
 	position: relative;
+	z-index: 2;
+}
+
+/* 卡片槽：行高固定，悬停展开的卡片因此不会撑高网格；
+   卡片本身绝对定位在槽里，向上对齐、向下自由伸长 */
+.friend-card-slot {
+	position: relative;
+	/* 常态只有名字 + 一行描述，收紧到贴着内容的高度；地址在悬停时才占行 */
+	height: 5rem;
+}
+
+/* 外观对齐工具导航的 .tools-card（其本身对齐首页导览四卡）：
+   1px 实线边框 + hover 加深，投影分两层，底色与描边都走全局 token */
+.friend-card {
+	--friend-card-shadow:
+		0 1px 2px color-mix(in srgb, var(--deep-text) 5%, transparent),
+		0 8px 20px -8px color-mix(in srgb, var(--deep-text) 12%, transparent);
+	--friend-card-shadow-hover:
+		0 2px 4px color-mix(in srgb, var(--deep-text) 6%, transparent),
+		0 14px 28px -10px color-mix(in srgb, var(--deep-text) 18%, transparent);
+	/* 悬停时左右各撑开多少。手风琴面板的裁剪余量按这个值放大，见 --friend-card-bleed */
+	--friend-card-grow: 2.25rem;
+	/* 头像直径 + 与名字的间距：悬停时名字整体右移这么多给它让位 */
+	--friend-card-avatar-size: 2.25rem;
+	--friend-card-avatar-gap: 0.7rem;
+	--friend-card-avatar-inset: calc(
+		var(--friend-card-avatar-size) + var(--friend-card-avatar-gap)
+	);
+
+	/* 垂直居中挂在槽上：卡片变高时上下对称撑开，而不是只往下长 */
+	position: absolute;
+	top: 50%;
+	left: 0;
+	right: 0;
+	z-index: 0;
+	translate: 0 -50%;
+
 	display: flex;
 	flex-direction: column;
+	/* 内容贴顶：上内边距撑开时名字与头像一起下移，视觉位置反而保持不动 */
+	justify-content: flex-start;
+	gap: 0.35rem;
+	min-height: 100%;
+	padding: 0.8rem 0.95rem;
+
 	border-radius: var(--radius-large, 0.75rem);
-	border: 2px solid var(--deep-text);
-	background: var(--page-bg);
+	border: 1px solid var(--card-border);
+	background: var(--card-surface);
 	color: var(--deep-text);
+	box-shadow: var(--friend-card-shadow);
 	text-decoration: none;
 	overflow: hidden;
+	/* 退场：先收描述、藏头像（各自 0ms 起步），最后才收宽度，避免边收边重排把文字截掉 */
 	transition:
-		border-color 300ms ease,
+		left 340ms var(--friend-card-ease) 120ms,
+		right 340ms var(--friend-card-ease) 120ms,
+		padding-block 340ms var(--friend-card-ease-smooth) 120ms,
 		box-shadow 300ms ease,
-		background-color 300ms ease;
+		background-color 260ms ease,
+		border-color 260ms ease;
 }
-.friend-card:hover {
-	border-color: var(--deep-text);
-	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+.friend-card:hover,
+.friend-card:focus-visible {
+	left: calc(-1 * var(--friend-card-grow));
+	right: calc(-1 * var(--friend-card-grow));
+	/* 上下各多出 1.125rem：卡片高度涨 2.25rem，顶边上移 1.125rem，
+	   名字跟着内边距下移 1.125rem，一来一回位置不变；描述同理不晃 */
+	padding-block: 1.925rem;
+	/* 放大后要把邻卡压在下面 */
+	z-index: 5;
+	border-color: var(--card-border-hover);
+	background: var(--card-surface-hover);
+	box-shadow: var(--friend-card-shadow-hover);
+	/* 入场：先撑宽，头像与描述等宽度铺开后再依次出现 */
+	transition:
+		left 420ms var(--friend-card-ease),
+		right 420ms var(--friend-card-ease),
+		padding-block 420ms var(--friend-card-ease-smooth),
+		box-shadow 380ms ease,
+		background-color 260ms ease,
+		border-color 260ms ease;
 }
-:root.dark .friend-card:hover {
-	box-shadow: 0 4px 20px rgba(255, 255, 255, 0.15);
+/* 深色下投影改用黑色 —— 往近黑底色上混前景色得到的是亮晕不是投影。
+   描边交给全局 token，两个主题同一套算法 */
+:root.dark .friend-card {
+	--friend-card-shadow:
+		0 1px 2px rgb(0 0 0 / 40%),
+		0 8px 20px -8px rgb(0 0 0 / 60%);
+	--friend-card-shadow-hover:
+		0 2px 4px rgb(0 0 0 / 45%),
+		0 14px 28px -10px rgb(0 0 0 / 70%);
 }
 
-/* 封面图 */
-.friend-card__cover {
-	position: relative;
-	display: block;
-	height: 7rem;
+/* 右侧渐隐背景：静态底纹，悬停时保持原位，不再参与任何变形 */
+.friend-card__media {
+	position: absolute;
+	top: 0;
+	left: 42%;
+	width: 58%;
+	height: 100%;
+	border-radius: var(--radius-large, 0.75rem);
+	opacity: 0.5;
 	overflow: hidden;
+	pointer-events: none;
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		color-mix(in srgb, currentColor 25%, transparent) 45%,
+		currentColor
+	);
+	/* 几何与遮罩全程不动，只留主题切换时的透明度过渡 */
+	transition: opacity 300ms ease;
 }
-.friend-card__cover[hidden] { display: none; }
-.friend-card__health { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; align-items: center; margin-top: .85rem; color: var(--content-meta); font-size: .65rem; }
-.friend-card__health [data-friend-status] { padding: .2rem .45rem; border: 1px solid var(--line-divider); border-radius: 99px; }
-.friend-card__health [data-status="ok"] { color: #00a29b; }
-.friend-card__health [data-status="restricted"] { color: #b89751; }
-.friend-card__health [data-status="error"] { color: #d97973; }
-.friend-card__cover-img {
+.friend-card__media img {
+	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	display: block;
-	transition: opacity 400ms ease;
+	/* 背景态取景框上移，别把脸裁掉 */
+	object-position: 65% 30%;
 }
 
-/* 封面加载动效：四球滚动淡出（shadowRolling），主题适配球色 */
-.friend-card__cover-loader {
-	--ballcolor: oklch(0.6 0 0);
-	--shadow: 0 0 #ffffff00;
-	--shadowcolor: #ffffff00;
-	/* 动画球列相对元素偏移 100~210px，整体居中于封面 */
-	position: absolute;
-	top: calc(50% - 5px);
-	left: calc(50% - 155px);
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	display: none;
-	pointer-events: none;
-}
-:root.dark .friend-card__cover-loader {
-	--ballcolor: oklch(0.75 0 0);
-}
-/* 仅在脚本确认图片加载中时显示（无 JS 时图片照常显示） */
-.friend-card__cover.is-loading .friend-card__cover-loader {
-	display: block;
-	animation: friendShadowRolling 2s linear infinite;
-}
-.friend-card__cover.is-loading .friend-card__cover-img {
-	opacity: 0;
-}
-/* 封面加载失败：隐藏整个封面区域，卡片退化为紧凑形态 */
-.friend-card__cover.is-error {
-	display: none;
-}
-
-@keyframes friendShadowRolling {
-	0% {
-		box-shadow:
-			var(--shadow),
-			var(--shadow),
-			var(--shadow),
-			var(--shadow);
-	}
-
-	12% {
-		box-shadow:
-			100px 0 var(--ballcolor),
-			var(--shadow),
-			var(--shadow),
-			var(--shadow);
-	}
-
-	25% {
-		box-shadow:
-			110px 0 var(--ballcolor),
-			100px 0 var(--ballcolor),
-			var(--shadow),
-			var(--shadow);
-	}
-
-	36% {
-		box-shadow:
-			120px 0 var(--ballcolor),
-			110px 0 var(--ballcolor),
-			100px 0 var(--ballcolor),
-			var(--shadow);
-	}
-
-	50% {
-		box-shadow:
-			130px 0 var(--ballcolor),
-			120px 0 var(--ballcolor),
-			110px 0 var(--ballcolor),
-			100px 0 var(--ballcolor);
-	}
-
-	62% {
-		box-shadow:
-			200px 0 var(--shadowcolor),
-			130px 0 var(--ballcolor),
-			120px 0 var(--ballcolor),
-			110px 0 var(--ballcolor);
-	}
-
-	75% {
-		box-shadow:
-			200px 0 var(--shadowcolor),
-			200px 0 var(--shadowcolor),
-			130px 0 var(--ballcolor),
-			120px 0 var(--ballcolor);
-	}
-
-	87% {
-		box-shadow:
-			200px 0 var(--shadowcolor),
-			200px 0 var(--shadowcolor),
-			200px 0 var(--shadowcolor),
-			130px 0 var(--ballcolor);
-	}
-
-	100% {
-		box-shadow:
-			200px 0 var(--shadowcolor),
-			200px 0 var(--shadowcolor),
-			200px 0 var(--shadowcolor),
-			200px 0 var(--shadowcolor);
-	}
-}
-/* 信息层 */
-.friend-card__body {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	padding: 0.875rem 1rem 0.875rem;
-}
-
-/* 左头像 + 右两层（名字/双行介绍） */
-.friend-card__info {
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-}
-
+/* 左侧头像：平时藏在卡片左沿之外，悬停时边转边放大滚进来。
+   卡片自身的 overflow: hidden 负责裁切，不用额外遮罩 */
 .friend-card__avatar {
-	position: relative;
-	width: 2.75rem;
-	height: 2.75rem;
-	flex-shrink: 0;
-	border-radius: 999px;
+	position: absolute;
+	/* 与悬停后的上内边距对齐，头像正好和名字同一行 */
+	top: 1.925rem;
+	left: 0.95rem;
+	z-index: 1;
+	width: var(--friend-card-avatar-size);
+	height: var(--friend-card-avatar-size);
+	border-radius: var(--radius-large, 0.75rem);
 	overflow: hidden;
-	border: 2px solid var(--deep-text);
-	background: var(--page-bg);
+	opacity: 0;
+	/* 退场：顺着原路缩回左沿外，不回弹，避免收尾时还在晃 */
+	translate: -170% 0;
+	rotate: -90deg;
+	scale: 0.72;
+	pointer-events: none;
+	/* 旋转 + 缩放 + 圆角裁切的小图如果不单独成层，每帧都要重新栅格化，
+	   快速切换卡片时会明显掉帧；提升为合成层后整段动画只走 GPU */
+	will-change: transform;
+	transition:
+		translate 300ms var(--friend-card-ease-smooth),
+		rotate 300ms var(--friend-card-ease-smooth),
+		scale 300ms var(--friend-card-ease-smooth),
+		opacity 160ms ease;
+}
+/* 入场比卡片撑宽晚一拍：先把位置让出来，头像再滚进来 */
+.friend-card:hover .friend-card__avatar,
+.friend-card:focus-visible .friend-card__avatar {
+	translate: 0 0;
+	rotate: 0deg;
+	scale: 1;
+	opacity: 1;
+	transition:
+		translate 460ms var(--friend-card-ease-roll) 70ms,
+		rotate 460ms var(--friend-card-ease-roll) 70ms,
+		scale 460ms var(--friend-card-ease-roll) 70ms,
+		opacity 200ms ease 70ms;
 }
 .friend-card__avatar img {
+	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	display: block;
+	object-position: center center;
 }
-/* 头像加载失败时回退首字母 */
+/* 深色底下背景图会变成一块发亮的光斑，整体压暗一档 */
+:root.dark .friend-card__media {
+	opacity: 0.38;
+}
+/* 头像是主角，深色下也不能压太暗 */
+:root.dark .friend-card:hover .friend-card__avatar,
+:root.dark .friend-card:focus-visible .friend-card__avatar {
+	opacity: 0.92;
+}
+/* 头像加载失败：图片收掉，只剩首字母 */
+.friend-card__media.is-error img,
+.friend-card__avatar.is-error img {
+	display: none;
+}
 .friend-card__avatar-fallback {
 	position: absolute;
 	inset: 0;
 	display: none;
 	align-items: center;
 	justify-content: center;
-	font-size: 1.125rem;
+	font-size: 1rem;
 	font-weight: 700;
 	color: var(--deep-text);
-}
-.friend-card__avatar.is-error img {
-	display: none;
+	background: color-mix(in oklch, var(--deep-text) 6%, transparent);
+	opacity: 0;
+	transition: opacity 200ms ease 140ms;
 }
 .friend-card__avatar.is-error .friend-card__avatar-fallback {
 	display: flex;
+}
+.friend-card:hover .friend-card__avatar-fallback,
+.friend-card:focus-visible .friend-card__avatar-fallback {
+	opacity: 1;
+}
+
+/* 第一层：默认只有名字与地址；悬停时整行右移，给滚进来的头像让位 */
+.friend-card__header {
+	/* 头像在底层滚入，文字层压在它上面。位移用平滑曲线，名字不会跟着晃 */
+	position: relative;
+	z-index: 1;
+	padding-inline-start: 0;
+	transition: padding-inline-start 240ms var(--friend-card-ease-smooth) 80ms;
+}
+.friend-card:hover .friend-card__header,
+.friend-card:focus-visible .friend-card__header {
+	padding-inline-start: var(--friend-card-avatar-inset);
+	/* 跟着头像一起起步，带一点过冲，读起来是被头像挤开的 */
+	transition: padding-inline-start 360ms var(--friend-card-ease-roll) 90ms;
 }
 
 .friend-card__meta {
 	display: flex;
 	flex-direction: column;
-	gap: 0.2rem;
 	min-width: 0;
-	flex: 1;
 }
-/* 名字行：名字 + 悬停浮现的跳转图标 */
 .friend-card__name-row {
 	display: flex;
 	align-items: center;
@@ -349,100 +433,149 @@
 	min-width: 0;
 }
 .friend-card__name {
-	font-size: 1rem;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 1.25rem;
 	font-weight: 700;
-	line-height: 1.3;
+	line-height: 1.35;
 	color: var(--deep-text);
 	white-space: nowrap;
-	overflow: hidden;
 	text-overflow: ellipsis;
-	min-width: 0;
 }
-.friend-card__jump-icon {
-	width: 0.875rem;
-	height: 0.875rem;
-	flex-shrink: 0;
-	color: #00a29b;
-	opacity: 0;
-	transform: translate(-3px, 3px);
-	transition:
-		opacity 200ms ease,
-		transform 200ms ease;
-}
-.friend-card:hover .friend-card__jump-icon,
-.friend-card:focus-visible .friend-card__jump-icon {
-	opacity: 1;
-	transform: translate(0, 0);
-}
+/* 地址只在展开后出现：max-height 收成 0，连空行都不留 */
 .friend-card__url {
-	font-size: 0.75rem;
+	min-width: 0;
+	overflow: hidden;
+	max-height: 0;
+	opacity: 0;
+	font-size: 0.7rem;
 	font-weight: 500;
+	line-height: 1.4;
 	color: var(--content-meta);
 	white-space: nowrap;
-	overflow: hidden;
 	text-overflow: ellipsis;
-	transition: color 200ms ease;
+	transition:
+		opacity 140ms ease,
+		max-height 200ms var(--friend-card-ease-smooth) 100ms;
 }
-.friend-card:hover .friend-card__url {
-	color: var(--deep-text);
+.friend-card:hover .friend-card__url,
+.friend-card:focus-visible .friend-card__url {
+	max-height: 1.2rem;
+	opacity: 1;
+	transition:
+		opacity 180ms ease 120ms,
+		max-height 240ms var(--friend-card-ease-smooth) 120ms;
 }
+
+/* 第二层：介绍铺满整行（含头像下方）。常态与卡片放大阶段都只占一行，
+   多行只在打字机逐字写入时长出来，避免"先撑多行再清空"造成的抖动 */
 .friend-card__desc {
+	position: relative;
+	z-index: 1;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+	overflow: hidden;
+	/* 打字清空文字时靠它守住一行的高度，盒子不会瞬间塌成 0 */
+	min-height: 1.5em;
+	max-height: 1.5em;
 	font-size: 0.8rem;
 	line-height: 1.5;
 	color: var(--content-meta);
-	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
+	transition: max-height 220ms var(--friend-card-ease-smooth);
+}
+/* 无 JS 时才由 CSS 直接展开，打字机接管后高度交给逐字写入 */
+.friend-card:not(.is-typing-ready):hover .friend-card__desc,
+.friend-card:not(.is-typing-ready):focus-visible .friend-card__desc {
+	-webkit-line-clamp: 6;
+	max-height: 9em;
 }
 
-/* 细分界线 */
-.friend-card__divider {
-	height: 1px;
-	background: var(--line-divider);
-	margin: 0.75rem 0 0.625rem;
+/* 有 JS 接管时，撑开过程中先让文字隐形（盒子照常占高），
+   等卡片定住后再打字机逐字写入；无 JS 时不加 is-typing-ready，描述照常显示 */
+.friend-card.is-typing-ready:hover .friend-card__desc {
+	color: transparent;
 }
-
-/* 空分组提示 */
-.friend-empty {
-	padding: 2rem 0;
-	text-align: center;
+.friend-card.is-typing-ready:hover .friend-card__desc.is-typing {
 	color: var(--content-meta);
-	font-size: 0.9rem;
 }
 
-/* ---------------------------------- */
-/* 完整图片悬停预览（仅精确指针设备）    */
-/* ---------------------------------- */
 
-.friend-image-preview {
-	position: fixed;
-	z-index: 60;
-	max-width: min(28rem, 80vw);
-	max-height: min(24rem, 70vh);
-	padding: 0.5rem;
-	border: 2px solid var(--deep-text);
-	border-radius: var(--radius-large, 0.75rem);
-	background: var(--page-bg);
-	box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
-	pointer-events: none;
+/* 触屏没有悬停态：卡片回到普通文档流，头像常驻、描述最多铺 3 行 */
+@media (hover: none) {
+	/* 触屏卡片不会左右撑开，不再需要为悬停预留出血区；
+	   否则负 margin 的盒子会比视口宽，把页面撑出横向溢出 */
+	.friend-accordion-body-inner {
+		margin-inline: 0;
+		padding-inline: 0;
+	}
+
+	.friend-card-slot {
+		height: auto;
+	}
+	.friend-card {
+		/* 回到普通文档流：撤掉绝对定位与垂直居中的位移 */
+		position: relative;
+		top: auto;
+		translate: none;
+		min-height: 0;
+	}
+	.friend-card__header {
+		padding-inline-start: var(--friend-card-avatar-inset);
+	}
+	/* 没有悬停态：右侧底纹不出现，头像常驻在左上角 */
+	.friend-card__media {
+		display: none;
+	}
+	.friend-card__avatar {
+		top: 0.8rem;
+		left: 0.95rem;
+		translate: 0 0;
+		rotate: 0deg;
+		scale: 1;
+		opacity: 1;
+	}
+	.friend-card__avatar-fallback {
+		opacity: 1;
+	}
+	/* 没有悬停态，地址直接常驻 */
+	.friend-card__url {
+		max-height: 1.2rem;
+		opacity: 1;
+	}
+	:root.dark .friend-card__avatar {
+		opacity: 0.92;
+	}
+	.friend-card__desc {
+		-webkit-line-clamp: 3;
+		max-height: 4.5em;
+	}
+}
+
+/* 名字右侧的跳转箭头：与工具导航的 .tools-card-jump-icon 同一套浮现节奏，
+   无底色无色块。常占位不显形，悬停时不会把名字挤得左右跳 */
+.friend-card__jump-icon {
+	flex-shrink: 0;
+	display: inline-flex;
+	color: oklch(0.55 0 0);
 	opacity: 0;
-	transform: scale(0.92);
+	transform: scale(0.8);
 	transition:
-		opacity 180ms ease,
-		transform 180ms ease;
-	/* 位置由脚本跟随鼠标设置 */
+		opacity 250ms cubic-bezier(0.4, 0, 0.2, 1),
+		transform 250ms cubic-bezier(0.4, 0, 0.2, 1);
+	pointer-events: none;
 }
-.friend-image-preview.is-visible {
+:root.dark .friend-card__jump-icon {
+	color: oklch(0.6 0 0);
+}
+.friend-card:hover .friend-card__jump-icon {
 	opacity: 1;
 	transform: scale(1);
 }
-.friend-image-preview img {
+.friend-card__jump-glyph {
 	display: block;
-	max-width: 100%;
-	max-height: calc(min(24rem, 70vh) - 1rem);
-	object-fit: contain;
-	border-radius: calc(var(--radius-large, 0.75rem) - 6px);
+	width: 0.875rem;
+	height: 0.875rem;
 }
 
 /* ---------------------------------- */
@@ -459,11 +592,16 @@
 	gap: 1rem;
 }
 
-/* 单条消息：默认隐藏，触发后弹出；左右气泡分别贴内容区两侧 */
+/* 单条消息：默认隐藏，触发后弹出；左右气泡分别贴内容区两侧。
+   宽度跟着内容走（气泡多长就多宽），只留 max-width 兜住上限；
+   打字前由脚本把终态宽度钉在气泡上，所以不会边打边横向撑开 */
 .friend-chat__item {
 	display: flex;
-	align-items: flex-end;
+	/* 头像顶部对齐名字顶部（名字是竖列第一行），不再跟气泡底部对齐 */
+	align-items: flex-start;
+	align-self: flex-start;
 	gap: 0.625rem;
+	width: auto;
 	max-width: min(34rem, 78vw);
 	opacity: 0;
 	transform: translateY(14px) scale(0.9);
@@ -484,8 +622,6 @@
 	flex-shrink: 0;
 	border-radius: 999px;
 	overflow: hidden;
-	border: 2px solid var(--deep-text);
-	background: var(--page-bg);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -504,6 +640,19 @@
 	color: var(--deep-text);
 }
 
+/* 名字 + 气泡的竖列：名字在气泡外面（对齐留言板的信息行），
+   右向消息整列靠右，名字跟着落到气泡右侧 */
+.friend-chat__body {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.375rem;
+	min-width: 0;
+}
+.friend-chat__item--right .friend-chat__body {
+	align-items: flex-end;
+}
+
 /* 气泡 */
 .friend-chat__bubble {
 	position: relative;
@@ -511,27 +660,32 @@
 	flex-direction: column;
 	gap: 0.25rem;
 	padding: 0.625rem 0.875rem;
-	border-radius: 1rem;
-	border: 2px solid var(--deep-text);
-	background: var(--page-bg);
-	max-width: min(30rem, 74vw);
+	border-radius: var(--radius-large);
+	background: var(--article-surface-bg);
+	color: var(--deep-text);
+	/* 随内容收缩：短消息不再拖出一条空白，长文本到行上限才换行 */
+	flex: 0 1 auto;
+	min-width: 0;
 	min-height: 2.5rem;
 }
-/* 气泡尾巴指向头像一侧 */
+/* 与 MDX Chat 一致：靠近头像的上角收小 */
 .friend-chat__item--left .friend-chat__bubble {
-	border-bottom-left-radius: 0.25rem;
+	border-top-left-radius: var(--radius-small);
 }
 .friend-chat__item--right .friend-chat__bubble {
-	border-bottom-right-radius: 0.25rem;
-	background: var(--deep-text);
-	color: var(--page-bg);
+	border: 1px solid var(--line-divider);
+	border-top-right-radius: var(--radius-small);
+	background: var(--page-bg);
+	color: var(--deep-text);
 }
 
+/* 名字：比正文（0.9rem）大一档，用正文色而不是主题青，靠字号和字重区分 */
 .friend-chat__name {
-	font-size: 0.7rem;
+	font-size: 1rem;
 	font-weight: 700;
-	color: #00a29b;
-	letter-spacing: 0.04em;
+	line-height: 1.35;
+	color: var(--deep-text);
+	letter-spacing: 0.02em;
 }
 .friend-chat__text {
 	margin: 0;
@@ -540,13 +694,16 @@
 	min-height: 1.45em;
 	word-break: break-word;
 }
-/* 打字机光标 */
+/* 打字机光标。margin-right 抵掉它自己的 2px 宽 + 2px 左间距，
+   让光标不占换行宽度 —— 否则最后一个字符带光标会比整行宽一点点，
+   末尾那一帧多撑出一行、撤掉光标又缩回去，看着就是抖 */
 .friend-chat__item.is-typing .friend-chat__text::after {
 	content: "";
 	display: inline-block;
 	width: 2px;
 	height: 1em;
 	margin-left: 2px;
+	margin-right: -4px;
 	vertical-align: -0.15em;
 	background: currentColor;
 	animation: friendCaretBlink 0.7s steps(1) infinite;
@@ -573,13 +730,14 @@
 	min-width: 0;
 }
 
-/* 左：注意事项（纯背景无边框） */
+/* 左：注意事项（对齐 MDX Chat 的左侧气泡） */
 .friend-apply__notes {
 	display: flex;
 	flex-direction: column;
 	padding: 1.25rem;
-	border-radius: var(--radius-large, 0.75rem);
-	background: color-mix(in oklch, var(--deep-text) 5%, transparent);
+	border-radius: var(--radius-large);
+	border-top-left-radius: var(--radius-small);
+	background: var(--article-surface-bg);
 }
 
 .friend-apply__notes-title {
@@ -594,7 +752,7 @@
 .friend-apply__notes-icon {
 	width: 1.125rem;
 	height: 1.125rem;
-	color: #00a29b;
+	color: var(--article-title-marker);
 }
 
 .friend-apply__note-list {
@@ -624,7 +782,7 @@
 	height: 5px;
 	flex-shrink: 0;
 	border-radius: 999px;
-	background: #00a29b;
+	background: var(--article-title-marker);
 }
 
 /* 申请按钮：无边框无背景，置于注意事项卡片底部右下角 */
@@ -639,14 +797,16 @@
 	font-size: 0.875rem;
 	font-weight: 600;
 	text-decoration: none;
-	margin-top: 0.875rem;
+	/* 贴到卡片底边：两列等高时正好与右侧本站信息卡对齐，
+	   原来写死 margin-top 会让按钮悬在卡片中间、底下空一截 */
+	margin-top: auto;
 	align-self: flex-end;
 	transition:
 		color 200ms ease,
 		gap 200ms ease;
 }
 .friend-apply__btn:hover {
-	color: #00a29b;
+	color: var(--article-title-marker);
 }
 .friend-apply__btn-icon {
 	width: 1rem;
@@ -654,19 +814,28 @@
 	flex-shrink: 0;
 }
 
-/* 右：本站信息（用于复制） */
+/* 右：本站信息（用于复制，对齐 MDX Chat 的右侧气泡） */
 .friend-apply__site {
 	padding: 1.25rem;
-	border-radius: var(--radius-large, 0.75rem);
-	border: 2px solid var(--deep-text);
+	border-radius: var(--radius-large);
+	border-top-right-radius: var(--radius-small);
+	border: 1px solid var(--line-divider);
 	background: var(--page-bg);
 }
 
+/* 标题行：左侧站名，右侧「全部复制」 */
+.friend-apply__site-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin-bottom: 0.875rem;
+}
 .friend-apply__site-title {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
-	margin: 0 0 0.875rem;
+	margin: 0;
 	font-size: 1rem;
 	font-weight: 700;
 	color: var(--deep-text);
@@ -674,7 +843,7 @@
 .friend-apply__site-icon {
 	width: 1.125rem;
 	height: 1.125rem;
-	color: #00a29b;
+	color: var(--article-title-marker);
 }
 
 .friend-apply__rows {
@@ -715,46 +884,52 @@
 	text-overflow: ellipsis;
 }
 
-/* 复制按钮：默认复制图标，复制后切换为对勾 */
-.friend-apply__copy {
-	position: relative;
-	width: 2rem;
-	height: 2rem;
-	flex-shrink: 0;
+/* 复制按钮：图标自身做「复制 → 对勾」形变（见 CopyCheckIcon.astro），
+   这里只管尺寸、配色与成功后的着色 */
+.friend-apply__copy,
+.friend-apply__copy-all {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	border-radius: var(--radius-small, 0.25rem);
 	border: none;
 	background: transparent;
 	cursor: pointer;
 	color: var(--content-meta);
 	transition: color 200ms ease;
 }
-.friend-apply__copy:hover {
-	color: #00a29b;
+.friend-apply__copy {
+	width: 2rem;
+	height: 2rem;
+	flex-shrink: 0;
+	border-radius: var(--radius-small, 0.25rem);
 }
-.friend-apply__copy-icon,
-.friend-apply__check-icon {
+.friend-apply__copy-all {
+	gap: 0.3rem;
+	padding: 0.3rem 0.5rem;
+	border-radius: var(--radius-small, 0.25rem);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+.friend-apply__copy:hover,
+.friend-apply__copy-all:hover,
+.friend-apply__copy.is-copied,
+.friend-apply__copy-all.is-copied {
+	color: var(--article-title-marker);
+}
+.friend-apply__copy-glyph {
 	width: 1rem;
 	height: 1rem;
-	position: absolute;
-	transition:
-		opacity 150ms ease,
-		transform 150ms ease;
+	flex-shrink: 0;
 }
-.friend-apply__check-icon {
-	opacity: 0;
-	transform: scale(0.6);
-	color: #00a29b;
+/* 复制成功后文字也跟着换，和图标的对勾同步 */
+.friend-apply__copy-done {
+	display: none;
 }
-.friend-apply__copy.is-copied .friend-apply__copy-icon {
-	opacity: 0;
-	transform: scale(0.6);
+.friend-apply__copy-all.is-copied .friend-apply__copy-idle {
+	display: none;
 }
-.friend-apply__copy.is-copied .friend-apply__check-icon {
-	opacity: 1;
-	transform: scale(1);
+.friend-apply__copy-all.is-copied .friend-apply__copy-done {
+	display: inline;
 }
 
 /* ---------------------------------- */
@@ -782,21 +957,28 @@
 	}
 }
 
-/* 减少动态偏好：气泡直接显示，封面 loader 静止 */
+/* 减少动态偏好：气泡直接显示，卡片悬停只换终态 */
 @media (prefers-reduced-motion: reduce) {
+	/* 手风琴：终态不变，只把过程抹平。连 delay 一起清零，否则收起时那 420ms 的
+	   visibility 延后会残留一段「已收起但仍可 Tab」的面板 */
+	.friend-accordion-body,
+	.friend-accordion-body-inner,
+	.friend-card-grid,
+	.friend-accordion-arrow,
+	.friend-card,
+	.friend-card__media,
+	.friend-card__avatar,
+	.friend-card__media img,
+	.friend-card__avatar-fallback,
+	.friend-card__desc {
+		transition-duration: 0s;
+		transition-delay: 0s;
+	}
 	.friend-chat__item {
 		opacity: 1;
 		transform: none;
 	}
 	.friend-chat__item.is-active {
 		animation: none;
-	}
-	.friend-card__cover.is-loading .friend-card__cover-loader {
-		animation: none;
-		box-shadow:
-			100px 0 var(--ballcolor),
-			110px 0 var(--ballcolor),
-			120px 0 var(--ballcolor),
-			130px 0 var(--ballcolor);
 	}
 }

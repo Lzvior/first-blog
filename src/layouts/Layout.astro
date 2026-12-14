@@ -3,19 +3,20 @@ import GoogleAnalytics from "@components/analytics/GoogleAnalytics.astro";
 import La51Analytics from "@components/analytics/La51Analytics.astro";
 import MicrosoftClarity from "@components/analytics/MicrosoftClarity.astro";
 import UmamiAnalytics from "@components/analytics/UmamiAnalytics.astro";
-import CalendarManager from "@components/features/CalendarManager.astro";
 import CodeGroupManager from "@components/features/CodeGroupManager.astro";
 import CopyNoticeManager from "@components/features/CopyNoticeManager.astro";
 import FancyboxManager from "@components/features/FancyboxManager.astro";
-import FloatingLyrics from "@components/features/FloatingLyrics.astro";
 import FontManager from "@components/features/FontManager.astro";
 import MusicManager from "@components/features/MusicManager.astro";
+import MusicPlayer from "@components/features/MusicPlayer.astro";
 import PageLoader from "@components/features/PageLoader.astro";
 import PrivacyModal from "@components/features/PrivacyModal.astro";
-import UserAgreementModal from "@components/features/UserAgreementModal.astro";
+import ToastStack from "@components/features/ToastStack.astro";
 import WikiLinkCardManager from "@components/features/WikiLinkCardManager.astro";
 import ConfigCarrier from "@components/layout/ConfigCarrier.astro";
+import DynamicIsland from "@components/layout/DynamicIsland.astro";
 import MobileDock from "@components/layout/MobileDock.astro";
+import NavbarProfileCard from "@components/layout/NavbarProfileCard.astro";
 import FloatingDock from "@/components/controls/FloatingDock.astro";
 
 import { expressiveCodeConfig, homeConfig, siteConfig } from "@/config";
@@ -24,7 +25,6 @@ import { defaultFavicons } from "@/constants/icon";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import type { Favicon } from "@/types/config";
-import { resolveShareImage } from "@/utils/share-image";
 import { url } from "@/utils/url-utils";
 
 import "@/styles/main.css";
@@ -47,10 +47,10 @@ interface Props {
 	lang?: string;
 	setOGTypeArticle?: boolean;
 	postSlug?: string;
-	ogImage?: string;
 	robots?: string;
-	admin?: boolean;
 	articleMeta?: ArticleMeta;
+	/** 显式指定的社交分享图（绝对 URL），文章页传真实封面 */
+	ogImage?: string;
 }
 
 const {
@@ -59,9 +59,8 @@ const {
 	setOGTypeArticle,
 	postSlug,
 	articleMeta,
-	ogImage,
 	robots,
-	admin = false,
+	ogImage,
 } = Astro.props;
 let { lang } = Astro.props;
 
@@ -79,13 +78,24 @@ if (title === siteConfig.title) {
 		: siteConfig.title;
 }
 
-const ogImageUrl = resolveShareImage({
-	site: Astro.site,
-	cover: ogImage,
-	fallback: siteConfig.defaultOgImage,
-	generated:
-		siteConfig.generateOgImages && postSlug ? `/og/${postSlug}.png` : undefined,
-});
+// og:image 三级优先：构建期归一化的 1200x630 分享图 → 显式传入的封面 → 站点默认图。
+// 分享图排在封面之前：页面封面经 Astro 图片服务转成 WebP，而 QQ / 微信等国内抓取器对
+// WebP 渲染不稳定，卡片常常有标题没图；/og/<slug>.jpg 的内容就是同一张封面，只是
+// 构建期裁成 1.91:1 的 JPEG，视觉上不损失，抓取上更稳。
+// 非文章页也走 /og/default.jpg（1200x630），避免方形默认图被平台按 1.91:1 裁切。
+const fallbackOgImageUrl = siteConfig.generateOgImages
+	? new URL("/og/default.jpg", Astro.site).toString()
+	: new URL(siteConfig.defaultOgImage, Astro.site).toString();
+
+const usesGeneratedOgImage =
+	siteConfig.generateOgImages && (!!postSlug || !ogImage);
+
+const ogImageUrl =
+	(siteConfig.generateOgImages && postSlug
+		? new URL(`/og/${postSlug}.jpg`, Astro.site).toString()
+		: "") ||
+	ogImage ||
+	fallbackOgImageUrl;
 
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site).toString();
 
@@ -157,8 +167,14 @@ const siteLang = lang.replace("_", "-");
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description || siteConfig.description || pageTitle} />
-    {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
-    {ogImageUrl && <meta property="og:image:alt" content={pageTitle} />}
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:alt" content={pageTitle} />
+    {usesGeneratedOgImage && (
+      <>
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+      </>
+    )}
     {setOGTypeArticle ? (
       <meta property="og:type" content="article" />
     ) : (
@@ -186,8 +202,8 @@ const siteLang = lang.replace("_", "-");
     <meta property="twitter:url" content={canonicalUrl} />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description || siteConfig.description || pageTitle} />
-    {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
-    {ogImageUrl && <meta name="twitter:image:alt" content={pageTitle} />}
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={pageTitle} />
     {/* 文章页 Twitter 卡片附加作者与阅读时间标签 */}
     {setOGTypeArticle && (
       <>
@@ -218,30 +234,22 @@ const siteLang = lang.replace("_", "-");
         defaultMode: siteConfig.themeColor.defaultMode ?? "light",
         darkTheme: expressiveCodeConfig.darkTheme,
         lightTheme: expressiveCodeConfig.lightTheme,
-        adminMode: admin,
       }}
     >
-      let stored = null;
-      let hue = configHue;
-      try {
-        stored = localStorage.getItem(adminMode ? "firefly-admin-theme" : "theme");
-        hue = localStorage.getItem("hue") || configHue;
-      } catch { /* Optional preferences are unavailable when browser storage is blocked. */ }
-      // 如果没有存储过主题，使用配置的默认值（不写入 localStorage，让用户后续切换才持久化）
-      const preference = adminMode
-        ? (["dark", "light", "system"].includes(stored) ? stored : "system")
-        : (stored || defaultMode);
-      const theme = preference === "system"
+      const stored = localStorage.getItem("theme");
+      // 没有存储值时也用配置默认值；"system"（不管来自存储还是默认）都要解析成系统偏好
+      const mode = stored || defaultMode;
+      const theme = mode === "system"
         ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-        : preference;
+        : mode;
       const isDark = theme === "dark";
       if (isDark) document.documentElement.classList.add("dark");
       else document.documentElement.classList.remove("dark");
       document.documentElement.setAttribute("data-theme", isDark ? darkTheme : lightTheme);
-      // Persist resolved value if it was "system"
-      if (!adminMode && stored === "system") {
-        try { localStorage.setItem("theme", theme); } catch { /* Keep the applied theme. */ }
-      }
+      // 不写回解析结果：localStorage 要保留 "system" 这个模式本身，
+      // 否则下次打开就变成固定的 light/dark，设置面板也不会再显示「跟随系统」
+
+      const hue = localStorage.getItem("hue") || configHue;
       document.documentElement.style.setProperty("--hue", hue);
     </script>
     <style
@@ -277,18 +285,20 @@ const siteLang = lang.replace("_", "-");
     <PageLoader />
     <ConfigCarrier />
     <MusicManager />
-	<CalendarManager />
-    <FloatingLyrics />
     <slot />
     {/* 全局持久化组件 — Swup 容器外，所有页面共享（CLAUDE.md 4.2） */}
+    <DynamicIsland />
+    <MusicPlayer />
     <FloatingDock />
     <MobileDock />
+    {/* Logo 资料卡面板：挂 body 末尾而非 #navbar 内——移动端 #navbar 整体
+        display:none 会连带隐藏所有后代，面板在其中永远无法显示 */}
+    <NavbarProfileCard />
     <div id="search-modal-root"></div>
-    {siteConfig.pages.guestbook && <div id="guestbook-modal-root"></div>}
-    {!robots?.includes("noindex") && <PrivacyModal />}
-    {!robots?.includes("noindex") && <UserAgreementModal />}
+    <PrivacyModal />
     <FancyboxManager />
     <CodeGroupManager />
+    <ToastStack />
     <CopyNoticeManager />
     <WikiLinkCardManager />
   </body>
@@ -352,53 +362,6 @@ const siteLang = lang.replace("_", "-");
   }
 </script>
 
-<script>
-  // 留言板弹窗：惰性挂载到 Swup 容器外的持久根节点（与搜索弹窗同模式），
-  // 首次触发时才动态加载 Svelte 组件，之后由组件内控制器接管 toggle。
-  import { siteConfig } from "@/config";
-  import {
-    requestGuestbookModalToggle,
-    GUESTBOOK_MODAL_TOGGLE_EVENT,
-  } from "@/utils/guestbook-modal-controller";
-
-  if (siteConfig.pages.guestbook && !window.__guestbookLoadersReady) {
-    window.__guestbookLoadersReady = true;
-    let guestbookMountPromise: Promise<void> | null = null;
-
-    const mountGuestbookModal = () => {
-      if (window.__guestbookModalMounted) return Promise.resolve();
-      if (!guestbookMountPromise) {
-        guestbookMountPromise = Promise.all([
-          import("svelte"),
-          import("@/components/features/GuestbookModal.svelte"),
-        ]).then(async ([{ mount, tick }, { default: GuestbookModal }]) => {
-          const target = document.getElementById("guestbook-modal-root");
-          if (!target) throw new Error("Guestbook modal root is missing");
-          mount(GuestbookModal, { target });
-          await tick();
-          window.__guestbookModalMounted = true;
-        }).catch((error) => {
-          guestbookMountPromise = null;
-          console.error("Failed to load guestbook modal:", error);
-        });
-      }
-      return guestbookMountPromise;
-    };
-
-    window.addEventListener(GUESTBOOK_MODAL_TOGGLE_EVENT, () => {
-      void mountGuestbookModal();
-    });
-
-    // 键盘无障碍入口：Alt+G 唤起留言板弹窗
-    document.addEventListener("keydown", (event) => {
-      if (window.__guestbookModalMounted) return;
-      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyG") {
-        event.preventDefault();
-        requestGuestbookModalToggle();
-      }
-    });
-  }
-</script>
 <script>
 	import { initLayout } from "@/utils/layout-init";
 

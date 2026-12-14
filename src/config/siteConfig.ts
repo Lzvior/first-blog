@@ -7,20 +7,31 @@ const SITE_LANG = "zh_CN";
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "Nocticur的博客",
+	title: "MmzMing的博客",
 
 	// 站点副标题
-	subtitle: "Nocticur",
+	subtitle: "MmzMing",
+
+	// 头像：owner=站长，bot=AI bot
+	// 使用 public 目录绝对路径，或远程 URL
+	avatar: {
+		owner: "/assets/images/aut-master.webp",
+		bot: "/assets/images/aut-bot.webp",
+	},
 
 	// 站点 URL
 	site_url: "https://blog.mourn.top",
 
 	// 站点描述
-	description: "Nocticur的博客，记录个人学习、工作、AI相关的内容",
+	// 同时用作：首页与各功能页的 <meta name="description"> 兜底、JSON-LD 里
+	// WebSite/Person 实体的 description。所以这里写清站点的实际内容方向，
+	// 而不是只写"记录学习与生活"这类无检索价值的通用表述。
+	description:
+		"记录 Java 后端与 AI 工程的实践笔记，涵盖并发编程、接口安全、认证授权、缓存设计、性能优化与 RAG 应用开发。",
 
 	// 站点关键词
 	keywords: [
-		"Nocticur",
+		"MmzMing",
 		"JAVA",
 		"AI",
 		"Astro",
@@ -37,7 +48,8 @@ export const siteConfig: SiteConfig = {
 		// 是否对访问者隐藏主题色选择器
 		fixed: false,
 		// 默认模式："light" 亮色，"dark" 暗色
-		defaultMode: "dark",
+		// 默认跟随系统（island 设置面板的主题分段默认选中「跟随系统」）
+		defaultMode: "system",
 	},
 
 	// 页面整体宽度（单位：rem）
@@ -48,8 +60,52 @@ export const siteConfig: SiteConfig = {
 	// Favicon 配置
 	favicon: [
 		{
-			src: "/assets/images/logo-nocticur.png",
-			sizes: "2048x2048",
+			src: "/favicon/favicon.ico",
+			sizes: "32x32",
+		},
+		{
+			src: "/favicon/favicon-16x16.png",
+			sizes: "16x16",
+		},
+		{
+			src: "/favicon/favicon-32x32.png",
+			sizes: "32x32",
+		},
+		{
+			src: "/favicon/favicon-48x48.png",
+			sizes: "48x48",
+		},
+		{
+			src: "/favicon/favicon.svg",
+			sizes: "any",
+		},
+		{
+			src: "/favicon/apple-touch-icon.png",
+			sizes: "180x180",
+		},
+		{
+			src: "/favicon/apple-touch-icon-152x152.png",
+			sizes: "152x152",
+		},
+		{
+			src: "/favicon/apple-touch-icon-167x167.png",
+			sizes: "167x167",
+		},
+		{
+			src: "/favicon/apple-touch-icon-180x180.png",
+			sizes: "180x180",
+		},
+		{
+			src: "/favicon/android-chrome-192x192.png",
+			sizes: "192x192",
+		},
+		{
+			src: "/favicon/android-chrome-512x512.png",
+			sizes: "512x512",
+		},
+		{
+			src: "/favicon/safari-pinned-tab.svg",
+			sizes: "any",
 		},
 	],
 
@@ -63,17 +119,17 @@ export const siteConfig: SiteConfig = {
 		// 4. 网络图片: { type: "url", value: "https://example.com/logo.png", alt: "Logo" }
 		logo: {
 			type: "image",
-			value: "assets/images/logo-nocticur.png",
+			value: "assets/images/logo.png",
 			alt: "logo",
 		},
 		// 导航栏标题
-		title: "Nocticur的博客",
+		title: "MmzMing的博客",
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: false,
 	},
 
 	// 站点开始日期，用于统计运行天数
-	siteStartDate: "2026-07-26",
+	siteStartDate: "2026-05-07",
 
 	// 站点时区（IANA 时区字符串），用于格式化bangumi、rss里的构建日期时间等等..
 	// 示例："Asia/Shanghai", "UTC", 如果为空，则按照构建服务器的时区进行时区转换
@@ -94,22 +150,24 @@ export const siteConfig: SiteConfig = {
 	// 是否显示文章顶部的分享按钮行（QQ / 邮件 / 飞书 / X / WhatsApp / 复制链接）
 	postShare: true,
 
-	// OpenGraph图片功能,注意开启后要渲染很长时间，不建议本地调试的时候开启
-	generateOgImages: false,
+	// OpenGraph 分享图：开启后 Layout 的 og:image 取 /og/<slug>.jpg（1200x630 JPEG），
+	// 内容就是文章封面本身，构建期按 cover 裁剪归一化——封面尺寸、格式不受 OG 限制。
+	// 没封面 / image 为 "api" / 随机封面的文章统一用 og 端点里的站点默认图。
+	// 关掉则退回正文封面的 WebP 变体，QQ / 微信抓取器对 WebP 不稳定，不推荐。
+	generateOgImages: true,
 
-	// 站点默认 OG 图：供 JSON-LD 结构化数据（SiteStructuredData）与无封面文章的结构化图片兜底使用。
-	// 与 coverImageConfig.randomCoverImage.fallback（随机封面图 API 失败的回退）互不相干，两者指向同一张图并非重复配置
-	defaultOgImage: "/assets/images/aut.webp",
+	// 站点默认 OG 图：供 JSON-LD 结构化数据（Person.image / Organization.logo）与
+	// generateOgImages 关闭时的 og:image 兜底使用。开启后 OG 分享图由 /og 端点统一
+	// 输出 1200x630 JPEG，本项不再参与文章卡片，因此不必为抓取器挑格式。
+	// 与 coverImageConfig.randomCoverImage.fallback（随机封面图 API 失败的回退，走浏览器
+	// <img>）互不相干，两者是同一份美术的不同编码，并非重复配置
+	defaultOgImage: "/assets/images/aut-master.jpg",
 
-	// 页面加载动画配置
+	// 页面加载动效配置
 	pageLoader: {
-		// 是否启用（进入首页时的全屏加载动效）
-		enabled: false,
-		// 加载动画图路径（public 目录）
-		image: "/assets/images/loading/feibi-loading.webp",
-		// 图片宽高（避免布局偏移）
-		width: 960,
-		height: 540,
+		// 是否启用（进入首页时的全屏加载动效）。仅桌面端生效：
+		// 动效结束要把那对眼睛飞进灵动岛，而灵动岛本身只在 >=1024px 渲染
+		enabled: true,
 	},
 
 	// 页面开关配置 - 控制特定页面的访问权限，设为false会返回404
@@ -120,12 +178,10 @@ export const siteConfig: SiteConfig = {
 		sponsor: true,
 		// 留言板页面开关，需要配置评论系统
 		guestbook: true,
-		// 相册页面开关
-		gallery: true,
+		// 相册页面开关（站内相册已关闭，改由 Logo 站点面板外链到独立相册站）
+		gallery: false,
 		// 收藏API页面开关
 		collections: true,
-		// 音乐可视化页面开关
-		music: true,
 		// 文档页面开关（/list/ 文章列表，导航栏「文章」下拉里显示为「文档」）
 		postList: true,
 		// 归档页面开关
@@ -134,16 +190,6 @@ export const siteConfig: SiteConfig = {
 		about: true,
 		// 图谱页面开关（/categories/，导航栏显示为「图谱」）
 		categories: true,
-		// 后台入口开关：导航栏不再显示「写作」，/writing/ 仅保留兼容跳转；
-		// 桌面工具栏与移动底栏的「后台管理」入口跟随此开关
-		writing: true,
-		dynamic: true,
-		calendar: true,
-		places: true,
-		routines: true,
-		books: true,
-		pengyou: true,
-		timeline: true,
 	},
 
 	// 分页配置
@@ -160,8 +206,8 @@ export const siteConfig: SiteConfig = {
 		microsoftClarityId: "",
 		// Umami 统计配置
 		umamiAnalytics: {
-			websiteId: "5907656e-d254-4c9e-ad73-5ce40bf184bb",
-			shareId: "uAfsjwbIKgVPjxtc",
+			websiteId: "d47eea8b-7ad5-472b-a838-c873ba859c4f",
+			shareId: "HZrqqAfVdx1UEVNm",
 			scriptUrl: "https://stats.mmzhiku.xyz/script.js",
 			// 使用 Umami 的 PV 展示文章详情、列表与网格浏览量；启用时优先于评论系统统计
 			pageviews: {
