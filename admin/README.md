@@ -65,6 +65,7 @@ node node_modules/esbuild/bin/esbuild server.mjs --bundle --platform=node --form
 | `GITHUB_TOKEN` | 该仓库 Contents 读写权限的 PAT |
 | `IMGBED_BASE_URL` / `IMGBED_API_TOKEN` | 友链头像 / 内容图片图床（image.mourn.top） |
 | `WRITING_SESSION_SECRET`（可选） | 会话签名密钥，缺省由密码哈希派生 |
+| `WRITING_REPO_PREFIX` | 仓库内前台所在子目录。**必须与远端实际布局一致**：新单仓库结构推送后填 `user`；远端仍是旧布局时留空，否则会读到 0 篇文章 |
 
 ## 测试
 
