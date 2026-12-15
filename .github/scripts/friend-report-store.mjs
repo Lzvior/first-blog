@@ -1,6 +1,7 @@
 // 仓库只保留 main 分支（上传分支统一为 main）
 export const reportBranch = 'main';
-export const reportPath = 'reports/friend-links.json';
+// 单仓库布局：前台在 user/ 下，报告随前台仓库走
+export const reportPath = 'user/reports/friend-links.json';
 
 export function createGitHubApi({ token = process.env.GITHUB_TOKEN, fetcher = fetch } = {}) {
   if (!token) throw new Error('报告发布需要 GITHUB_TOKEN');

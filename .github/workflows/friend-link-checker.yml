@@ -29,6 +29,7 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        working-directory: user
 
       # playwright 仅服务友链脚本，依赖隔离在 .github/scripts 下，不进站点依赖
       - name: Install friend-link script dependencies

@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { setMaxListeners } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
 import { pluginCollapsibleSections } from "@expressive-code/plugin-collapsible-sections";
 import { pluginLineNumbers } from "@expressive-code/plugin-line-numbers";
@@ -50,6 +51,32 @@ import rehypeExternalLinks from "./src/plugins/rehype-external-links.mjs";
 import rehypeFigure from "./src/plugins/rehype-figure.mjs";
 import { remarkImageGrid } from "./src/plugins/remark-image-grid.js";
 import { unified } from "@astrojs/markdown-remark";
+import {
+	resolveSpecifierPath,
+	rewriteDataImport,
+} from "./scripts/lib/content-root.mjs";
+
+/**
+ * 服务器部署时把 `src/data/*.json` 的静态导入改指到 CONTENT_ROOT。
+ * 未设置 CONTENT_ROOT（EdgeOne / Cloudflare / Vercel 静态构建）时不做任何处理。
+ */
+function contentRootPlugin() {
+	return {
+		name: "content-root-redirect",
+		enforce: "pre",
+		resolveId(specifier, importer) {
+			const absolute = resolveSpecifierPath(specifier, {
+				importer,
+				srcDir: fileURLToPath(new URL("./src", import.meta.url)),
+			});
+			if (!absolute) return null;
+			const redirected = rewriteDataImport(absolute);
+			return redirected
+				? { id: redirected, external: false, moduleSideEffects: false }
+				: null;
+		},
+	};
+}
 
 if (process.env.NODE_ENV === "development") {
 	setMaxListeners(20);
@@ -327,7 +354,10 @@ export default defineConfig({
 		}),
 	},
 	vite: {
-		plugins: [tailwindcss()],
+		plugins: [
+			tailwindcss(),
+			contentRootPlugin(),
+		],
 		server: {
 			watch: {
 				ignored: ["**/package/**", "**/Firefly-docs/**"],

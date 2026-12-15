@@ -1,0 +1,38 @@
+{
+	"$comment": "可选部署形态：把后台放到 Vercel（静态 UI + Node 函数）。生产默认部署在服务器上（server.mjs），本文件仅供需要时切换平台。",
+	"buildCommand": "pnpm build",
+	"outputDirectory": "dist",
+	"installCommand": "pnpm install",
+	"rewrites": [
+		{
+			"source": "/api/writing/(.+)",
+			"destination": "/api/writing/[[...path]]?...path=$1&__suffix=$1"
+		},
+		{
+			"source": "/((?!api/).*)",
+			"destination": "/index.html"
+		}
+	],
+	"headers": [
+		{
+			"source": "/(.*)",
+			"headers": [
+				{ "key": "X-Content-Type-Options", "value": "nosniff" },
+				{ "key": "X-Frame-Options", "value": "DENY" },
+				{ "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+			]
+		},
+		{
+			"source": "/assets/(.*)",
+			"headers": [
+				{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+			]
+		},
+		{
+			"source": "/api/(.*)",
+			"headers": [
+				{ "key": "Cache-Control", "value": "no-store, max-age=0" }
+			]
+		}
+	]
+}

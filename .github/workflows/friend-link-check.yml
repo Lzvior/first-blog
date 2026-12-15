@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [src/data/friends.json, .github/workflows/friend-link-check.yml]
+    paths: [user/src/data/friends.json, .github/workflows/friend-link-check.yml]
   workflow_call:
     secrets:
       IMGBED_API_TOKEN:
@@ -23,6 +23,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: user
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       IMGBED_BASE_URL: ${{ vars.IMGBED_BASE_URL || 'https://image.nocticur.eu.cc' }}
@@ -51,4 +54,4 @@ jobs:
         if: always()
         with:
           name: friend-link-report
-          path: reports/friend-links.json
+          path: user/reports/friend-links.json

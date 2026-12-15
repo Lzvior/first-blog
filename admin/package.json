@@ -1,0 +1,33 @@
+{
+	"name": "firefly-admin",
+	"private": true,
+	"type": "module",
+	"version": "1.0.0",
+	"description": "first-blog 独立管理后台：Svelte 5 管理界面 + /api/writing 内容管理 API（Node 部署于服务器，前台在 EdgeOne）",
+	"scripts": {
+		"dev": "vite --base /admin/",
+		"dev:api": "node dev/dev-server.mjs",
+		"build": "vite build",
+		"preview": "vite preview --base /admin/",
+		"start": "node server.mjs",
+		"type-check": "tsc --noEmit",
+		"test:api": "node --test scripts/test-writing-api.mjs scripts/test-writing-dev.mjs scripts/test-writing-routing.mjs scripts/test-writing-security.mjs scripts/test-writing-store.mjs scripts/test-content-management.mjs scripts/test-admin-settings.mjs scripts/test-announcement-data.mjs scripts/test-friend-backend.mjs scripts/test-multi-platform.mjs scripts/test-static-worker.mjs scripts/test-admin-hardening.mjs scripts/test-server-storage.mjs scripts/test-writing-server-mode.mjs scripts/test-writing-repo-prefix.mjs scripts/test-content-build.mjs scripts/test-site-publisher.mjs",
+		"test:ui": "node --test scripts/test-admin-editor-state.mjs scripts/test-admin-modules.mjs"
+	},
+	"dependencies": {
+		"gray-matter": "^4.0.3",
+		"js-yaml": "^4.1.0",
+		"lucide-svelte": "^0.468.0",
+		"marked": "^16.4.2",
+		"svelte": "^5.59.2"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "^5.1.1",
+		"@tailwindcss/vite": "^4.2.4",
+		"@types/node": "^22.20.1",
+		"playwright": "^1.49.1",
+		"tailwindcss": "^4.2.4",
+		"typescript": "^5.9.2",
+		"vite": "^6.3.5"
+	}
+}

@@ -1,9 +1,10 @@
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { collectionBase } from "../scripts/lib/content-root.mjs";
 
 const postsCollection = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/posts" }),
+	loader: glob({ pattern: "**/*.{md,mdx}", base: collectionBase("posts") }),
 	schema: z.object({
 		title: z.string(),
 		published: z.date(),
@@ -34,12 +35,12 @@ const postsCollection = defineCollection({
 });
 
 const specCollection = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/spec" }),
+	loader: glob({ pattern: "**/*.{md,mdx}", base: collectionBase("spec") }),
 	schema: z.object({}),
 });
 
 const dynamicCollection = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/dynamic" }),
+	loader: glob({ pattern: "**/*.{md,mdx}", base: collectionBase("dynamic") }),
 	schema: z.object({
 		published: z.coerce.date(),
 		updated: z.coerce.date().optional(),
@@ -76,7 +77,7 @@ const lifeEntrySchema = z.object({
 });
 
 const lifeCollection = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx,json}", base: "./src/content/life" }),
+	loader: glob({ pattern: "**/*.{md,mdx,json}", base: collectionBase("life") }),
 	schema: lifeEntrySchema,
 });
 export const collections = {

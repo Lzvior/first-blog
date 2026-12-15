@@ -47,7 +47,7 @@ async function repository(t) {
 test("ignores a deployment when only the report changed since the successful deployment", async (t) => {
 	const repo = await repository(t);
 	const deployed = await repo.commit({ "src/app.js": "export const version = 1;\n" }, "Initial app");
-	await repo.commit({ "reports/friend-links.json": '{"checkedAt":"2026-10-05"}\n' }, "Update report");
+	await repo.commit({ "user/reports/friend-links.json": '{"checkedAt":"2026-10-05"}\n' }, "Update report");
 	const result = repo.run(deployed);
 	assert.equal(result.status, 0, result.stderr || result.stdout);
 	assert.match(result.stdout, /report/i);
@@ -56,7 +56,7 @@ test("ignores a deployment when only the report changed since the successful dep
 test("builds when a report commit also changes code", async (t) => {
 	const repo = await repository(t);
 	const deployed = await repo.commit({ "src/app.js": "version 1\n" }, "Initial app");
-	await repo.commit({ "src/app.js": "version 2\n", "reports/friend-links.json": "{}\n" }, "App and report");
+	await repo.commit({ "src/app.js": "version 2\n", "user/reports/friend-links.json": "{}\n" }, "App and report");
 	assert.equal(repo.run(deployed).status, 1);
 });
 
@@ -64,44 +64,44 @@ test("builds when earlier undeployed code is followed by a report-only commit", 
 	const repo = await repository(t);
 	const deployed = await repo.commit({ "src/app.js": "version 1\n" }, "Initial app");
 	await repo.commit({ "src/app.js": "version 2\n" }, "Undeployed app change");
-	await repo.commit({ "reports/friend-links.json": "{}\n" }, "Update report");
+	await repo.commit({ "user/reports/friend-links.json": "{}\n" }, "Update report");
 	assert.equal(repo.run(deployed).status, 1);
 });
 
 test("builds for a first commit without a previous successful deployment", async (t) => {
 	const repo = await repository(t);
-	await repo.commit({ "reports/friend-links.json": "{}\n" }, "Initial report");
+	await repo.commit({ "user/reports/friend-links.json": "{}\n" }, "Initial report");
 	assert.equal(repo.run().status, 1);
 });
 
 test("builds when the previous deployment SHA is unavailable despite a report-only parent diff", async (t) => {
 	const repo = await repository(t);
 	await repo.commit({ "src/app.js": "version 1\n" }, "Initial app");
-	await repo.commit({ "reports/friend-links.json": "{}\n" }, "Update report");
+	await repo.commit({ "user/reports/friend-links.json": "{}\n" }, "Update report");
 	assert.equal(repo.run().status, 1);
 });
 
 test("builds for malformed and inaccessible previous deployment SHAs", async (t) => {
 	const repo = await repository(t);
 	await repo.commit({ "src/app.js": "version 1\n" }, "Initial app");
-	await repo.commit({ "reports/friend-links.json": "{}\n" }, "Update report");
+	await repo.commit({ "user/reports/friend-links.json": "{}\n" }, "Update report");
 	for (const previous of ["--help", "HEAD^", "a".repeat(40), "abc; echo ignored"])
 		assert.equal(repo.run(previous).status, 1, previous);
 });
 
 test("builds when no files have changed since the previous deployment", async (t) => {
 	const repo = await repository(t);
-	const deployed = await repo.commit({ "reports/friend-links.json": "{}\n" }, "Initial report");
+	const deployed = await repo.commit({ "user/reports/friend-links.json": "{}\n" }, "Initial report");
 	assert.equal(repo.run(deployed).status, 1);
 });
 
 test("builds when the previous deployment is not an ancestor of this checkout", async (t) => {
 	const repo = await repository(t);
-	const base = await repo.commit({ "reports/friend-links.json": "{}\n" }, "Initial report");
+	const base = await repo.commit({ "user/reports/friend-links.json": "{}\n" }, "Initial report");
 	repo.git("checkout", "--quiet", "-b", "other-deployment");
-	const other = await repo.commit({ "reports/friend-links.json": '{"branch":"other"}\n' }, "Other report");
+	const other = await repo.commit({ "user/reports/friend-links.json": '{"branch":"other"}\n' }, "Other report");
 	repo.git("checkout", "--quiet", "master");
-	await repo.commit({ "reports/friend-links.json": '{"branch":"master"}\n' }, "Master report");
+	await repo.commit({ "user/reports/friend-links.json": '{"branch":"master"}\n' }, "Master report");
 	assert.notEqual(base, other);
 	assert.equal(repo.run(other).status, 1);
 });
@@ -109,6 +109,7 @@ test("builds when the previous deployment is not an ancestor of this checkout", 
 test("builds when the report filename resembles the expected file but is different", async (t) => {
 	const repo = await repository(t);
 	const deployed = await repo.commit({ "src/app.js": "version 1\n" }, "Initial app");
-	await repo.commit({ "reports/friend-links.json.bak": "{}\n" }, "Add backup");
+	await repo.commit({ "user/reports/friend-links.json.bak": "{}\n" }, "Add backup");
 	assert.equal(repo.run(deployed).status, 1);
 });
+

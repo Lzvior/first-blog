@@ -1,0 +1,23 @@
+{
+	// 编辑器智能提示与校验（自动补全、错误红线），不影响部署行为
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// 静态资产优先；旧 Service Worker 脚本由 Worker 返回兼容响应
+	// Worker 名称，必须与 Cloudflare 后台已连接 Git 构建的那个 Worker 一致
+	"name": "my-blog",
+	"main": "./worker-src/index.js",
+	// Workers 运行时兼容性日期
+	"compatibility_date": "2026-05-07",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		// 构建产物目录（astro build 输出）
+		"directory": "./dist",
+		// 强制尾斜杠重定向：访问不带斜杠的 /posts 会 301 到 /posts/
+		// 与站点 trailingSlash: "always" 一致，统一 URL 避免 SEO 权重分散
+		"html_handling": "force-trailing-slash",
+		// 未命中路由时返回 dist/404.html（附 404 状态码）
+		"not_found_handling": "404-page",
+		// Worker 通过该绑定回退读取博客静态资产
+		"binding": "ASSETS",
+		"run_worker_first": ["/registerSW.js", "/sw.js", "/api/*"]
+	}
+}
