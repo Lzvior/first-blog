@@ -1,0 +1,28 @@
+{
+	"$comment": "把 Vercel 项目根目录设为 user/ 时使用：纯静态构建，内容来自仓库（不设置 CONTENT_ROOT）。",
+	"framework": "astro",
+	"buildCommand": "pnpm build",
+	"outputDirectory": "dist",
+	"installCommand": "pnpm install",
+	"headers": [
+		{
+			"source": "/_astro/(.*)",
+			"headers": [
+				{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+			]
+		},
+		{
+			"source": "/assets/(.*)",
+			"headers": [
+				{ "key": "Cache-Control", "value": "public, max-age=604800" }
+			]
+		},
+		{
+			"source": "/(.*)",
+			"headers": [
+				{ "key": "X-Content-Type-Options", "value": "nosniff" },
+				{ "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+			]
+		}
+	]
+}

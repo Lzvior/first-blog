@@ -20,6 +20,16 @@ admin/    管理后台（Svelte 5 + /api/writing 内容 API，Node 服务）
 
 > 平台接入时把「Root Directory / 项目根目录」分别设为 `user` 或 `admin` 即可，
 > 不需要把整个仓库根当作项目根。
+>
+> 各平台配置已随 `user/` 提供：`user/edgeone.json`、`user/vercel.json`；
+> Cloudflare Pages 只需构建命令 `pnpm build` 与输出目录 `dist`。
+
+## 当前线上状态（2026-12）
+
+- 前台：`/opt/blog/current` 静态托管，`mourn.top` 与服务器 IP 直连均可访问。
+- 后台：`admin.mourn.top`，`/admin/` 界面 + `/api/` 接口，`blog-admin.service` 监听 `127.0.0.1:8788`。
+- 数据：`/var/lib/blog-data`，后台保存后约 90 秒完成重建并原子切换。
+- 待外部条件：`mourn.top`、`admin.mourn.top` 的 DNS 解析与 HTTPS 证书。
 
 ## 数据放在哪里
 
