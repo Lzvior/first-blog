@@ -41,16 +41,20 @@ node node_modules/esbuild/bin/esbuild server.mjs --bundle --platform=node --form
 # 上传 server.mjs + server.bundle.mjs + api/ + dist/（及源码）到 /opt/blog-admin/
 ```
 
-### 当前线上部署（2026-12）
+### 当前线上部署（2026-12，单仓库布局）
 
-- 服务器：`39.107.30.128:27926`，目录 `/opt/blog-admin/`（源码 + `dist/` + `server.bundle.mjs`）。
-- Systemd：`blog-admin.service`，`EnvironmentFile=/etc/blog-admin.env`，运行
-  `/opt/firefly-node/bin/node /opt/blog-admin/server.bundle.mjs`，监听 `127.0.0.1:8788`。
-- nginx：`/etc/nginx/conf.d/blog-admin.conf`。`blog.mourn.top` 的 `/` 301 到 `https://mourn.top/`，
-  `/admin/` 与 `/api/` 反代 8788；`mourn.top` 的 `/admin/` 与 `/api/` 同样反代 8788。
-- 访问入口：`https://mourn.top/admin/`（需 EdgeOne/反代把 `/admin` 与 `/api` 转到本机 80）；
-  备用 `http://blog.mourn.top/admin/`（HTTPS 由前置代理负责；登录 Cookie 带 Secure，生产请走 HTTPS）。
-- 升级：替换 `/opt/blog-admin` 内容后 `systemctl restart blog-admin`。
+- 服务器：`39.107.30.128:27926`。代码在 `/opt/blog/{user,admin}`，数据在 `/var/lib/blog-data`。
+- Systemd：`blog-admin.service`（`User=blog-admin`，`UMask=0022`，`HOME=/var/lib/blog-admin`），
+  `EnvironmentFile=/etc/blog-admin.env`，运行 `/opt/blog/admin/server.mjs`，监听 `127.0.0.1:8788`。
+- nginx（`/etc/nginx/conf.d/blog-admin.conf`）：
+  - `mourn.top` / `www.mourn.top` / 默认站点 → `/opt/blog/current`（指向上一次成功发布）
+  - `/uploads/` → `/var/lib/blog-data/public/uploads/`
+  - `admin.mourn.top` 的 `/admin/` 与 `/api/` → `127.0.0.1:8788`
+- 内容保存后自动重建：`SITE_BUILD_COMMAND` 在 `/opt/blog/user` 执行 `pnpm build`，
+  产物写入 `/var/lib/blog-data/releases/<version>`，成功后原子切换 `/opt/blog/current`；
+  失败保留上一版，`GET /api/build/status` 可查状态，`POST /api/build/rebuild` 需登录。
+- 单次重建耗时约 90 秒（1.6 GB 内存机器），构建期间旧版本继续对外服务。
+- 升级：同步 `/opt/blog/{user,admin}` 后 `systemctl restart blog-admin`；数据目录不需要改动。
 
 必需环境变量（`/etc/blog-admin.env`）：
 
