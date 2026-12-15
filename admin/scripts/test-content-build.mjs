@@ -103,3 +103,21 @@ test('status reports building state and records the success timestamp', async ()
   assert.equal(status.version, 'v9');
   assert.equal(status.lastSuccessAt, 1000);
 });
+
+test('status reports queued while the debounce window is still open', async () => {
+  const gate = deferred();
+  let during = null;
+  const build = createContentBuild({
+    debounceMs: 30,
+    debounce: () => gate.promise,
+    publisher: { async publish() { return { version: 'v1' }; } },
+  });
+  const pending = build.request('save');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  during = build.status();
+  assert.equal(during.state, 'queued', '防抖期间不应显示 idle，否则运维会误判已发布完成');
+  gate.resolve();
+  await pending;
+  assert.equal(build.status().state, 'idle');
+  assert.equal(build.status().version, 'v1');
+});

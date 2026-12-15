@@ -53,7 +53,11 @@ export function createContentBuild({
     try {
       while (waiters.length || queued) {
         queued = false;
-        if (debounceMs > 0) await debounce(debounceMs);
+        if (debounceMs > 0) {
+          // 防抖窗口内显示 queued：此时还没有开始构建，运维不能把它当作已完成
+          state = 'queued';
+          await debounce(debounceMs);
+        }
         settle(await runOnce(reason));
       }
     } finally {
