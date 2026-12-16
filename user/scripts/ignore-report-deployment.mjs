@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const REPORT_PATH = "reports/friend-links.json";
+// 单仓库布局：git 路径相对仓库根，报告位于 user/reports/ 下
+const REPORT_PATH = "user/reports/friend-links.json";
 const COMMIT_SHA = /^(?:[a-f\d]{40}|[a-f\d]{64})$/i;
 
 export function shouldIgnoreReportDeployment({
