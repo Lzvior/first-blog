@@ -11,28 +11,7 @@ import { siteConfig } from "./siteConfig";
 // 原先挂在 LinkPreset.Feibichi 的「个人主站」外链收编为第一项，该预设已删除。
 // name 是站长自维护的站点名，展示在行上，明文即可
 // icon 取各站自己的 favicon 路径，图标加载失败会回落到 name 的首字符
-const personalSites: PersonalSite[] = [
-	{
-		name: "工具包",
-		url: "https://tool.mmzhiku.xyz/",
-		icon: "https://tool.mmzhiku.xyz/images/favicon/favicon-48x48.png",
-	},
-	{
-		name: "memos",
-		url: "https://memos.mmzhiku.xyz/",
-		icon: "https://memos.mmzhiku.xyz/logo.webp",
-	},
-	{
-		name: "站点统计",
-		url: "https://stats.mmzhiku.xyz/share/HZrqqAfVdx1UEVNm",
-		icon: "https://stats.mmzhiku.xyz/favicon-32x32.png",
-	},
-	{
-		name: "相册",
-		url: "https://gallery.mmzhiku.xyz/",
-		icon: "https://gallery.mmzhiku.xyz/favicon.ico",
-	},
-];
+const personalSites: PersonalSite[] = [];
 
 /**
  * 构建导航栏链接配置

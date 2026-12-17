@@ -7,15 +7,15 @@ const SITE_LANG = "zh_CN";
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "MmzMing的博客",
+	title: "Nocticur的博客",
 
 	// 站点副标题
-	subtitle: "MmzMing",
+	subtitle: "Nocticur",
 
 	// 头像：owner=站长，bot=AI bot
 	// 使用 public 目录绝对路径，或远程 URL
 	avatar: {
-		owner: "/assets/images/aut-master.webp",
+		owner: "/assets/images/logo-nocticur.png",
 		bot: "/assets/images/aut-bot.webp",
 	},
 
@@ -27,11 +27,11 @@ export const siteConfig: SiteConfig = {
 	// WebSite/Person 实体的 description。所以这里写清站点的实际内容方向，
 	// 而不是只写"记录学习与生活"这类无检索价值的通用表述。
 	description:
-		"记录 Java 后端与 AI 工程的实践笔记，涵盖并发编程、接口安全、认证授权、缓存设计、性能优化与 RAG 应用开发。",
+		"Nocticur的博客，记录个人学习、工作、AI相关的内容",
 
 	// 站点关键词
 	keywords: [
-		"MmzMing",
+		"Nocticur",
 		"JAVA",
 		"AI",
 		"Astro",
@@ -48,8 +48,7 @@ export const siteConfig: SiteConfig = {
 		// 是否对访问者隐藏主题色选择器
 		fixed: false,
 		// 默认模式："light" 亮色，"dark" 暗色
-		// 默认跟随系统（island 设置面板的主题分段默认选中「跟随系统」）
-		defaultMode: "system",
+		defaultMode: "dark",
 	},
 
 	// 页面整体宽度（单位：rem）
@@ -60,52 +59,8 @@ export const siteConfig: SiteConfig = {
 	// Favicon 配置
 	favicon: [
 		{
-			src: "/favicon/favicon.ico",
-			sizes: "32x32",
-		},
-		{
-			src: "/favicon/favicon-16x16.png",
-			sizes: "16x16",
-		},
-		{
-			src: "/favicon/favicon-32x32.png",
-			sizes: "32x32",
-		},
-		{
-			src: "/favicon/favicon-48x48.png",
-			sizes: "48x48",
-		},
-		{
-			src: "/favicon/favicon.svg",
-			sizes: "any",
-		},
-		{
-			src: "/favicon/apple-touch-icon.png",
-			sizes: "180x180",
-		},
-		{
-			src: "/favicon/apple-touch-icon-152x152.png",
-			sizes: "152x152",
-		},
-		{
-			src: "/favicon/apple-touch-icon-167x167.png",
-			sizes: "167x167",
-		},
-		{
-			src: "/favicon/apple-touch-icon-180x180.png",
-			sizes: "180x180",
-		},
-		{
-			src: "/favicon/android-chrome-192x192.png",
-			sizes: "192x192",
-		},
-		{
-			src: "/favicon/android-chrome-512x512.png",
-			sizes: "512x512",
-		},
-		{
-			src: "/favicon/safari-pinned-tab.svg",
-			sizes: "any",
+			src: "/assets/images/logo-nocticur.png",
+			sizes: "2048x2048",
 		},
 	],
 
@@ -119,17 +74,17 @@ export const siteConfig: SiteConfig = {
 		// 4. 网络图片: { type: "url", value: "https://example.com/logo.png", alt: "Logo" }
 		logo: {
 			type: "image",
-			value: "assets/images/logo.png",
+			value: "assets/images/logo-nocticur.png",
 			alt: "logo",
 		},
 		// 导航栏标题
-		title: "MmzMing的博客",
+		title: "Nocticur的博客",
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: false,
 	},
 
 	// 站点开始日期，用于统计运行天数
-	siteStartDate: "2026-05-07",
+	siteStartDate: "2026-07-26",
 
 	// 站点时区（IANA 时区字符串），用于格式化bangumi、rss里的构建日期时间等等..
 	// 示例："Asia/Shanghai", "UTC", 如果为空，则按照构建服务器的时区进行时区转换
@@ -154,20 +109,20 @@ export const siteConfig: SiteConfig = {
 	// 内容就是文章封面本身，构建期按 cover 裁剪归一化——封面尺寸、格式不受 OG 限制。
 	// 没封面 / image 为 "api" / 随机封面的文章统一用 og 端点里的站点默认图。
 	// 关掉则退回正文封面的 WebP 变体，QQ / 微信抓取器对 WebP 不稳定，不推荐。
-	generateOgImages: true,
+	generateOgImages: false,
 
 	// 站点默认 OG 图：供 JSON-LD 结构化数据（Person.image / Organization.logo）与
 	// generateOgImages 关闭时的 og:image 兜底使用。开启后 OG 分享图由 /og 端点统一
 	// 输出 1200x630 JPEG，本项不再参与文章卡片，因此不必为抓取器挑格式。
 	// 与 coverImageConfig.randomCoverImage.fallback（随机封面图 API 失败的回退，走浏览器
 	// <img>）互不相干，两者是同一份美术的不同编码，并非重复配置
-	defaultOgImage: "/assets/images/aut-master.jpg",
+	defaultOgImage: "/assets/images/logo-nocticur.png",
 
 	// 页面加载动效配置
 	pageLoader: {
 		// 是否启用（进入首页时的全屏加载动效）。仅桌面端生效：
 		// 动效结束要把那对眼睛飞进灵动岛，而灵动岛本身只在 >=1024px 渲染
-		enabled: true,
+		enabled: false,
 	},
 
 	// 页面开关配置 - 控制特定页面的访问权限，设为false会返回404
@@ -177,7 +132,7 @@ export const siteConfig: SiteConfig = {
 		// 打赏页面开关
 		sponsor: true,
 		// 留言板页面开关，需要配置评论系统
-		guestbook: true,
+		guestbook: false,
 		// 相册页面开关（站内相册已关闭，改由 Logo 站点面板外链到独立相册站）
 		gallery: false,
 		// 收藏API页面开关
@@ -224,8 +179,8 @@ export const siteConfig: SiteConfig = {
 		microsoftClarityId: "",
 		// Umami 统计配置
 		umamiAnalytics: {
-			websiteId: "d47eea8b-7ad5-472b-a838-c873ba859c4f",
-			shareId: "HZrqqAfVdx1UEVNm",
+			websiteId: "5907656e-d254-4c9e-ad73-5ce40bf184bb",
+			shareId: "uAfsjwbIKgVPjxtc",
 			scriptUrl: "https://stats.mmzhiku.xyz/script.js",
 			// 使用 Umami 的 PV 展示文章详情、列表与网格浏览量；启用时优先于评论系统统计
 			pageviews: {

@@ -3,19 +3,19 @@ import type { HomeConfig } from "../types/config";
 export const homeConfig: HomeConfig = {
 	// 资料卡横幅图（导航 Logo 资料卡第一层）
 	// 留空则回退为「站长头像模糊放大」当背景
-	avatarBanner: "/assets/images/avatar-banner.webp",
+	avatarBanner: "",
 
 	// 名字
-	name: "MmzMing",
+	name: "Nocticur",
 
 	// 首页展示名字（留空则使用 name）
-	displayName: "MmzMing",
+	displayName: "Nocticur",
 
 	// 职业/身份标签
-	occupation: "全干工程师 / 技术博主",
+	occupation: "[零手戳/三无产品制图师]",
 
 	// 个人签名（移动端首页与页脚展示首条）
-	bio: ["且视他人之疑目如盏盏鬼火，大胆地去走你的夜路"],
+	bio: "向 夜 驰 行 ， 不 问 喧 嚣\n身 沉 暮 色 ， 心 赴 归 途",
 
 	hero: {
 		mosaic: {
@@ -34,11 +34,11 @@ export const homeConfig: HomeConfig = {
 			platform: "B站",
 		},
 		sticker: {
-			image: "/assets/images/home/doll.avif",
-			alt: "黑猫角色贴纸",
+			image: "/assets/images/logo-nocticur.png",
+			alt: "站长头像贴纸",
 			sounds: {
-				press: "/assets/doll-press.mp3",
-				loosen: "/assets/doll-loosen.mp3",
+				press: "",
+				loosen: "",
 			},
 		},
 		// 拼合完成后的照片态：主图平面倾斜并左移，右侧三张介绍卡片错峰倒下；
@@ -61,19 +61,8 @@ export const homeConfig: HomeConfig = {
 		},
 		// 左下角角色的想法气泡：首次出现自动冒第一句，之后点击角色逐句弹出，末句后从头循环
 		dialogue: {
-			enabled: true,
-			lines: [
-				"欸——来客人了喵～随便坐，别客气。",
-				"我是喵墩，老爸在摸鱼，这儿归我管了喵～",
-				"这站的配色是他调的吧，审美这事喵墩不评价。",
-				"老爸自称全栈，其实是半桶水，俗称「全干工程师」喵。",
-				"前端后端都只会一点点，剩下全靠嘴硬撑着喵。",
-				"整站基本是 AI 搓出来的，他喵爪都没动几下，还搁那儿邀功喵。",
-				"别被他的技术术语唬住，八成他自己也半懂喵。～",
-				"傻爸爸最近在捣鼓 Agent，不知道又要整啥活喵。",
-				"角落里藏着不少彩蛋，站点还热乎着，刚出锅的，小心烫爪喵。",
-				"感兴趣可以加 QQ 群喵，放心，傻爸爸不咬人的。",
-			],
+			enabled: false,
+			lines: [],
 		},
 		// 桌面首屏照片态的玻璃雨珠与水花。
 		rain: {
@@ -195,7 +184,7 @@ export const homeConfig: HomeConfig = {
 			],
 			// 从评论区捞一条真实留言混进上面这池子：滚到影像层才异步取，且只取一次
 			commentBubble: {
-				enabled: true,
+				enabled: false,
 				weight: 4,
 			},
 			composite: {
@@ -252,31 +241,21 @@ export const homeConfig: HomeConfig = {
 			name: "qq",
 			icon: "fa7-brands:qq",
 			url: "https://qm.qq.com/q/2R07cjGTZ0",
-			color: "#12B7F6",
 		},
 		{
 			name: "B站",
 			icon: "fa7-brands:bilibili",
-			url: "https://space.bilibili.com/15446538",
-			color: "#FB7299",
+			url: "https://space.bilibili.com/645892937",
 		},
 		{
 			name: "GitHub",
 			icon: "fa7-brands:github",
-			url: "https://github.com/MmzMing",
-			color: "#1F6FEB",
-		},
-		{
-			name: "站内留言",
-			icon: "material-symbols:chat-rounded",
-			url: "/guestbook/",
-			color: "#B8FF1F",
+			url: "https://github.com/Nocticur",
 		},
 		{
 			name: "RSS",
 			icon: "fa7-solid:rss",
 			url: "/rss/",
-			color: "#F26522",
 		},
 	],
 };
