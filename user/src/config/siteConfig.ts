@@ -7,7 +7,7 @@ const SITE_LANG = "zh_CN";
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "Nocticur的博客",
+	title: "Lzvior-孤光立夜，既入幽微",
 
 	// 站点副标题
 	subtitle: "Nocticur",
@@ -20,7 +20,7 @@ export const siteConfig: SiteConfig = {
 	},
 
 	// 站点 URL
-	site_url: "https://blog.mourn.top",
+	site_url: "https://mourn.top",
 
 	// 站点描述
 	// 同时用作：首页与各功能页的 <meta name="description"> 兜底、JSON-LD 里
@@ -78,7 +78,7 @@ export const siteConfig: SiteConfig = {
 			alt: "logo",
 		},
 		// 导航栏标题
-		title: "Nocticur的博客",
+		title: "Lzvior的博客",
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: false,
 	},

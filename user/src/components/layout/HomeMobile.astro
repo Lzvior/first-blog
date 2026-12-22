@@ -9,18 +9,13 @@ import { homeConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import type { CoverImageSource } from "@/types/cover-image";
-import {
-	getCategoryList,
-	getSortedPosts,
-	getTagList,
-} from "@/utils/content-utils";
+import { getCategoryList, getSortedPosts } from "@/utils/content-utils";
 import { buildCoverImage, COVER_IMAGE_WIDTH } from "@/utils/cover-image";
 import { formatDateI18n } from "@/utils/date-utils";
 import {
 	countReadableCharacters,
 	formatCompactNumber,
 } from "@/utils/home-data-layer.js";
-import { getGuidePostSets } from "@/utils/home-guide-grid.js";
 import {
 	getFallbackFormat,
 	getImageFormats,
@@ -30,51 +25,40 @@ import { getFileDirFromPath, getPostUrlBySlug } from "@/utils/url-utils";
 
 const posts = await getSortedPosts();
 const categories = await getCategoryList();
-const tags = await getTagList();
 const totalWords = posts.reduce(
 	(sum, post) => sum + countReadableCharacters(post.body || ""),
 	0,
 );
-const avgWords = posts.length > 0 ? Math.round(totalWords / posts.length) : 0;
 
-/** 移动端首屏只留四张最新文章：置顶优先，其后按时间倒序，与桌面牌堆同一口径 */
-const MOBILE_LATEST_COUNT = 4;
-const { pinned: pinnedPool, recent: recentPool } = getGuidePostSets(
-	posts,
-	MOBILE_LATEST_COUNT,
-);
-const latestPosts = Array.from(
-	new Map(
-		[...pinnedPool, ...recentPool].map((post: CollectionEntry<"posts">) => [
-			post.id,
-			post,
-		]),
-	).values(),
-).slice(0, MOBILE_LATEST_COUNT);
+const pinnedPosts = posts.filter((post) => post.data.pinned).slice(0, 3);
+const recentPosts = posts.filter((post) => !post.data.pinned).slice(0, 6);
 
-/** 封面同样在构建期解析，卡片里只负责摆放 */
-const latestItems = await Promise.all(
-	latestPosts.map(async (post) => {
-		const image = processCoverImageSync(post.data.image, post.id);
-		const cover: CoverImageSource | null = image
-			? await buildCoverImage({
-					image,
-					basePath: getFileDirFromPath(post.filePath || ""),
-					width: COVER_IMAGE_WIDTH,
-				})
-			: null;
-		return {
-			href: getPostUrlBySlug(post.id),
-			title: post.data.title,
-			description: post.data.description,
-			category: post.data.category || i18n(I18nKey.uncategorized),
-			date: formatDateI18n(post.data.published),
-			cover,
-		};
-	}),
-);
+type MobilePost = CollectionEntry<"posts">;
 
-const displayName = homeConfig.displayName || homeConfig.name;
+async function toItem(post: MobilePost) {
+	const image = processCoverImageSync(post.data.image, post.id);
+	const cover: CoverImageSource | null = image
+		? await buildCoverImage({
+				image,
+				basePath: getFileDirFromPath(post.filePath || ""),
+				width: COVER_IMAGE_WIDTH,
+			})
+		: null;
+	return {
+		href: getPostUrlBySlug(post.id),
+		title: post.data.title,
+		description: post.data.description,
+		category: post.data.category || i18n(I18nKey.uncategorized),
+		date: formatDateI18n(post.data.published),
+		cover,
+	};
+}
+
+const pinnedItems = await Promise.all(pinnedPosts.map(toItem));
+const recentItems = await Promise.all(recentPosts.map(toItem));
+
+// 移动端资料区展示通用名字（首页大标题用 displayName）
+const displayName = homeConfig.name;
 const bioText = Array.isArray(homeConfig.bio)
 	? homeConfig.bio[0] || ""
 	: homeConfig.bio || "";
@@ -97,526 +81,154 @@ if (
 	if (file) avatarImg = await file();
 }
 
-const contactItems = homeConfig.links.map((link) => ({
-	name: link.name,
-	icon: link.icon,
-	href: link.url,
-}));
-const umamiConfig = siteConfig.analytics?.umamiAnalytics;
-const statsBaseUrl = umamiConfig?.scriptUrl
-	? new URL(umamiConfig.scriptUrl).origin
-	: "";
-const statsShareId = umamiConfig?.shareId ?? "";
+const socialLinks = [
+	...homeConfig.links.map((link) => ({
+		name: link.name,
+		icon: link.icon,
+		href: link.url,
+	})),
+	{ name: "邮箱", icon: "mingcute:mail-line", href: "mailto:lzvior@126.com" },
+];
 ---
 
-<div
-	class="home-mobile"
-	id="home-mobile"
-	data-stats-base-url={statsBaseUrl}
-	data-stats-share-id={statsShareId}
->
-	{/* 单屏首屏：上半个人信息，下半最新文章卡带 + 统计 / 联系图标 */}
-	<section class="home-mobile-hero">
-		<div class="home-mobile-hero__main">
-			<div class="home-mobile-hero__avatar">
-				{avatarImg ? (
-					<Picture
-						src={avatarImg}
-						alt={displayName}
-						class="home-mobile-hero__avatar-img"
-						formats={getImageFormats()}
-						fallbackFormat={getFallbackFormat()}
-						widths={[96, 160, 256]}
-						loading="lazy"
-					/>
-				) : (
-					<img
-						src={avatarValue}
-						alt={displayName}
-						class="home-mobile-hero__avatar-img"
-						loading="lazy"
-					/>
-				)}
-			</div>
-			<p class="home-mobile-hero__name" aria-label={displayName}>
-				{
-					displayName.split("").map((char) => (
-						<span class="home-mobile-hero__name-mask" aria-hidden="true">
-							<span class="home-mobile-hero__name-char">{char}</span>
-						</span>
-					))
-				}
-			</p>
-			{homeConfig.occupation && (
-				<p class="home-mobile-hero__occupation">{homeConfig.occupation}</p>
+<div class="home-mobile" id="home-mobile">
+	{/* 资料区：头像、名称、签名、统计与社交入口 */}
+	<section class="home-mobile-profile">
+		<div class="home-mobile-profile__avatar">
+			{avatarImg ? (
+				<Picture
+					src={avatarImg}
+					alt={displayName}
+					class="home-mobile-profile__avatar-img"
+					formats={getImageFormats()}
+					fallbackFormat={getFallbackFormat()}
+					widths={[96, 160, 256]}
+					loading="eager"
+				/>
+			) : (
+				<img
+					src={avatarValue}
+					alt={displayName}
+					class="home-mobile-profile__avatar-img"
+					loading="eager"
+				/>
 			)}
-			{bioText && <p class="home-mobile-hero__bio">{bioText}</p>}
 		</div>
-		<div class="home-mobile-hero__foot">
-			{latestItems.length > 0 && (
-				<div class="home-mobile-latest" data-mobile-latest>
-					<div class="home-mobile-latest__track" data-latest-track>
-						{latestItems.map((item, index) => (
-							<a
-								class:list={[
-									"home-mobile-latest__card",
-									item.cover ? "is-cover" : "is-plain",
-								]}
-								href={item.href}
-								data-latest-card
-							>
-								{item.cover ? (
-									<>
-										<span class="home-mobile-latest__media">
-											<CoverImage
-												cover={item.cover}
-												alt={item.title}
-												class="home-mobile-latest__img"
-												loading={index === 0 ? "eager" : "lazy"}
-											/>
-										</span>
-										<span class="home-mobile-latest__body">
-											<span class="home-mobile-latest__title">{item.title}</span>
-											<span class="home-mobile-latest__meta">
-												<span class="home-mobile-latest__category">
-													{item.category}
-												</span>
-												<span class="home-mobile-latest__date">{item.date}</span>
-											</span>
-										</span>
-									</>
-								) : (
-									<span class="home-mobile-latest__body">
-										<span class="home-mobile-latest__meta">
-											<span class="home-mobile-latest__category">
-												{item.category}
-											</span>
-											<span class="home-mobile-latest__date">{item.date}</span>
-										</span>
-										<span class="home-mobile-latest__title">{item.title}</span>
-										{item.description && (
-											<span class="home-mobile-latest__desc">
-												{item.description}
-											</span>
-										)}
-									</span>
-								)}
-							</a>
-						))}
-					</div>
-					{latestItems.length > 1 && (
-						<div class="home-mobile-latest__dots" data-latest-dots>
-							{latestItems.map((_, index) => (
-								<span
-									class:list={[
-										"home-mobile-latest__dot",
-										{ "is-active": index === 0 },
-									]}
-									data-latest-dot
-									data-dot-index={index}
-								/>
-							))}
-						</div>
-					)}
-				</div>
-			)}
-			<div class="home-mobile-stats-wrap">
-				<div
-					class="home-mobile-stats-popup"
-					data-stats-popup
-					role="dialog"
-					aria-modal="false"
+		<h1 class="home-mobile-profile__name">{displayName}</h1>
+		{homeConfig.occupation && (
+			<p class="home-mobile-profile__occupation">{homeConfig.occupation}</p>
+		)}
+		{bioText && <p class="home-mobile-profile__bio">{bioText}</p>}
+
+		<div class="home-mobile-stats" aria-label={i18n(I18nKey.siteData)}>
+			<span class="home-mobile-stats__item">
+				<strong>{posts.length}</strong> 文章
+			</span>
+			<span class="home-mobile-stats__sep" aria-hidden="true">·</span>
+			<span class="home-mobile-stats__item">
+				<strong>{formatCompactNumber(totalWords)}</strong> 总字数
+			</span>
+			<span class="home-mobile-stats__sep" aria-hidden="true">·</span>
+			<span class="home-mobile-stats__item">
+				<strong>{categories.length}</strong> 分类
+			</span>
+		</div>
+
+		<div class="home-mobile-social" aria-label={i18n(I18nKey.contactMethods)}>
+			{socialLinks.map((link) => (
+				<a
+					class="home-mobile-social__btn"
+					href={link.href || undefined}
+					aria-label={link.name}
+					aria-disabled={link.href ? undefined : "true"}
+					title={link.name}
 				>
-					<p class="home-mobile-stats-popup__value" data-popup-value>--</p>
-					<p class="home-mobile-stats-popup__label" data-popup-label></p>
-					<p class="home-mobile-stats-popup__detail" data-popup-detail></p>
-				</div>
-				<div class="home-mobile-stats" aria-label={i18n(I18nKey.siteData)}>
-				<button
-					class="home-mobile-stat"
-					type="button"
-					data-stat-key="posts"
-					data-popup-value={String(posts.length)}
-					data-popup-label={i18n(I18nKey.siteStatsPostCount)}
-					data-popup-detail={`分类 ${categories.length} · 标签 ${tags.length} · 共 ${formatCompactNumber(totalWords)} 字`}
-				>
-					<span class="home-mobile-stat__value">{posts.length}</span>
-					<span class="home-mobile-stat__label">
-						{i18n(I18nKey.siteStatsPostCount)}
-					</span>
-				</button>
-				<span class="home-mobile-stats__sep" aria-hidden="true">·</span>
-				<button
-					class="home-mobile-stat"
-					type="button"
-					data-stat-key="words"
-					data-popup-value={totalWords.toLocaleString()}
-					data-popup-label="总字数"
-					data-popup-detail={`共 ${posts.length} 篇 · 平均约 ${avgWords.toLocaleString()} 字/篇`}
-				>
-					<span class="home-mobile-stat__value">
-						{formatCompactNumber(totalWords)}
-					</span>
-					<span class="home-mobile-stat__label">{i18n(I18nKey.wordCount)}</span>
-				</button>
-				<span class="home-mobile-stats__sep" aria-hidden="true">·</span>
-				<button
-					class="home-mobile-stat"
-					type="button"
-					data-stat-key="uv"
-					data-popup-value="--"
-					data-popup-label={i18n(I18nKey.siteStatsVisitors)}
-					data-popup-detail="数据来源 Umami · 建站起累计"
-				>
-					<span class="home-mobile-stat__value" data-mobile-stat="UV">--</span>
-					<span class="home-mobile-stat__label">
-						{i18n(I18nKey.siteStatsVisitors)}
-					</span>
-				</button>
-				<span class="home-mobile-stats__sep" aria-hidden="true">·</span>
-				<button
-					class="home-mobile-stat"
-					type="button"
-					data-stat-key="pv"
-					data-popup-value="--"
-					data-popup-label={i18n(I18nKey.viewsBrowseLabel)}
-					data-popup-detail="数据来源 Umami · 建站起累计"
-				>
-					<span class="home-mobile-stat__value" data-mobile-stat="PV">--</span>
-					<span class="home-mobile-stat__label">
-						{i18n(I18nKey.viewsBrowseLabel)}
-					</span>
-				</button>
-			</div>
-			</div>
-			<div class="home-mobile-social" aria-label={i18n(I18nKey.contactMethods)}>
-				{
-					contactItems.map((link) => (
-						<a
-							class="home-mobile-social__btn"
-							href={link.href}
-							aria-label={link.name}
-							title={link.name}
-						>
-							<Icon name={link.icon} is:inline />
-						</a>
-					))
-				}
-			</div>
+					<Icon name={link.icon} is:inline />
+				</a>
+			))}
 		</div>
 	</section>
+
+	{/* 精选：置顶文章卡片 */}
+	{pinnedItems.length > 0 && (
+		<section class="home-mobile-section">
+			<header class="home-mobile-section__head">
+				<span class="home-mobile-section__num">01</span>
+				<h2 class="home-mobile-section__title">{i18n(I18nKey.pinnedPosts)}</h2>
+			</header>
+			<div class="home-mobile-featured">
+				{pinnedItems.map((item) => (
+					<a class="home-mobile-featured__card" href={item.href}>
+						{item.cover && (
+							<span class="home-mobile-featured__media">
+								<CoverImage cover={item.cover} alt="" class="home-mobile-featured__img" />
+							</span>
+						)}
+						<span class="home-mobile-featured__body">
+							<span class="home-mobile-featured__meta">
+								<span>{item.category}</span>
+								<span>{item.date}</span>
+							</span>
+							<span class="home-mobile-featured__title">{item.title}</span>
+							{item.description && (
+								<span class="home-mobile-featured__desc">{item.description}</span>
+							)}
+						</span>
+					</a>
+				))}
+			</div>
+		</section>
+	)}
+
+	{/* 最新：紧凑文章列表 */}
+	{recentItems.length > 0 && (
+		<section class="home-mobile-section">
+			<header class="home-mobile-section__head">
+				<span class="home-mobile-section__num">02</span>
+				<h2 class="home-mobile-section__title">{i18n(I18nKey.latestUpdates)}</h2>
+			</header>
+			<ul class="home-mobile-latest">
+				{recentItems.map((item) => (
+					<li>
+						<a class="home-mobile-latest__row" href={item.href}>
+							<span class="home-mobile-latest__title">{item.title}</span>
+							<span class="home-mobile-latest__meta">
+								<span>{item.category}</span>
+								<span>{item.date}</span>
+							</span>
+						</a>
+					</li>
+				))}
+			</ul>
+		</section>
+	)}
 </div>
 
-<script is:inline>
-	// 预绘阶段标记入场动画，避免内容闪现；reduced-motion / 桌面端不标记
-	(() => {
-		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-		if (!window.matchMedia("(max-width: 768px)").matches) return;
-		const root = document.currentScript?.previousElementSibling;
-		if (root?.id === "home-mobile") root.classList.add("is-anim");
-	})();
-</script>
-
 <script>
-	import { createCache } from "@/utils/cache-utils";
-	import { formatCompactNumber } from "@/utils/home-data-layer.js";
 	import { bindHomeLayer } from "@/utils/home-lifecycle";
 
-	type Cleanup = () => void;
-	type ShareData = { websiteId: string; token: string };
+	let cleanup: (() => void) | null = null;
 
-	let cleanups: Cleanup[] = [];
-	let mobileGeneration = 0;
-
-	function cleanupHomeMobile() {
-		// 同一 DOM 的断点重建也必须立即作废尚未完成的 import。
-		mobileGeneration += 1;
-		cleanups.reverse().forEach((cleanup) => cleanup());
-		cleanups = [];
-	}
-
-	function initVisitStats(root: HTMLElement) {
-		const statsBaseUrl = root.dataset.statsBaseUrl;
-		const statsShareId = root.dataset.statsShareId;
-		if (!statsBaseUrl || !statsShareId) return;
-		const valueNodes = root.querySelectorAll<HTMLElement>("[data-mobile-stat]");
-		if (valueNodes.length === 0) return;
-		const controller = new AbortController();
-		const { signal } = controller;
-		cleanups.push(() => controller.abort());
-		// 持久缓存仍跨挂载共享；进行中的请求只属于本次挂载，避免复用已中止的 Promise。
-		const shareCache = createCache<ShareData>({
-			key: "umami_share_data",
-			ttl: 3_600_000,
-		});
-		shareCache
-			.fetch(async () => {
-				const response = await fetch(`${statsBaseUrl}/api/share/${statsShareId}`, { signal });
-				if (!response.ok) throw new Error("获取 Umami 分享信息失败");
-				const share: {
-					websiteId?: string;
-					entityId?: string;
-					token?: string;
-				} = await response.json();
-				signal.throwIfAborted();
-				const websiteId = share.websiteId || share.entityId;
-				if (!websiteId) throw new Error("Umami 分享信息缺少 websiteId");
-				return { websiteId, token: share.token || statsShareId };
-			})
-			.then(({ websiteId, token }) =>
-				fetch(
-					`${statsBaseUrl}/api/websites/${websiteId}/stats?startAt=0&endAt=${Date.now()}`,
-					{
-						signal,
-						headers: {
-							"x-umami-share-token": token,
-							"x-umami-share-context": "1",
-							"Content-Type": "application/json",
-						},
-					},
-				),
-			)
-			.then((response) => {
-				if (!response.ok) throw new Error("获取 Umami 统计信息失败");
-				return response.json();
-			})
-			.then((data: { uv?: number; visitors?: number; pv?: number; pageviews?: number }) => {
-				if (signal.aborted || !root.isConnected) return;
-				const uvRaw = data.uv ?? data.visitors ?? 0;
-				const pvRaw = data.pv ?? data.pageviews ?? 0;
-				valueNodes.forEach((node) => {
-					const isUv = node.dataset.mobileStat === "UV";
-					const raw = isUv ? uvRaw : pvRaw;
-					node.textContent = formatCompactNumber(raw);
-					const button = node.closest<HTMLElement>("[data-stat-key]");
-					if (button) {
-						button.dataset.popupValue = Number(raw).toLocaleString();
-					}
-				});
-			})
-			.catch(() => {
-				if (signal.aborted || !root.isConnected) return;
-				valueNodes.forEach((node) => {
-					node.textContent = "--";
-					const button = node.closest<HTMLElement>("[data-stat-key]");
-					if (button) button.dataset.popupValue = "--";
-				});
-			});
-	}
-
-	function initStatPopups(root: HTMLElement) {
-		const popup = root.querySelector<HTMLElement>("[data-stats-popup]");
-		const buttons = Array.from(
-			root.querySelectorAll<HTMLButtonElement>("[data-stat-key]"),
-		);
-		if (!popup || buttons.length === 0) return;
-		const valueNode = popup.querySelector<HTMLElement>("[data-popup-value]");
-		const labelNode = popup.querySelector<HTMLElement>("[data-popup-label]");
-		const detailNode = popup.querySelector<HTMLElement>("[data-popup-detail]");
-		if (!valueNode || !labelNode || !detailNode) return;
-
-		let openKey: string | null = null;
-		const close = () => {
-			popup.classList.remove("is-open");
-			openKey = null;
-		};
-		const onStatClick = (event: MouseEvent) => {
-			const button = (event.target as Element).closest<HTMLElement>(
-				"[data-stat-key]",
-			);
-			if (!button) return;
-			const key = button.dataset.statKey ?? "";
-			if (openKey === key) {
-				close();
-				return;
-			}
-			valueNode.textContent = button.dataset.popupValue ?? "--";
-			labelNode.textContent = button.dataset.popupLabel ?? "";
-			detailNode.textContent = button.dataset.popupDetail ?? "";
-			popup.classList.add("is-open");
-			openKey = key;
-		};
-		const onOutsideClick = (event: MouseEvent) => {
-			const target = event.target as Element | null;
-			if (!target) return;
-			if (popup.contains(target) || target.closest("[data-stat-key]")) return;
-			close();
-		};
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") close();
-		};
-
-		root.addEventListener("click", onStatClick);
-		document.addEventListener("click", onOutsideClick);
-		document.addEventListener("keydown", onKeyDown);
-		cleanups.push(() => {
-			root.removeEventListener("click", onStatClick);
-			document.removeEventListener("click", onOutsideClick);
-			document.removeEventListener("keydown", onKeyDown);
-			close();
-			popup.getAnimations().forEach((animation) => animation.cancel());
-		});
-	}
-
-	/**
-	 * 最新文章横滑：原生 scroll-snap 负责手势与惯性，脚本只同步下方圆点。
-	 * 不用 JS 驱动位移，是为了让「左右滑动」保持系统级手感（跟手、越界回弹、惯性）。
-	 */
-	function initLatestCarousel(root: HTMLElement) {
-		const track = root.querySelector<HTMLElement>("[data-latest-track]");
-		const dots = Array.from(
-			root.querySelectorAll<HTMLElement>("[data-latest-dot]"),
-		);
-		if (!track || dots.length === 0) return;
-		const cards = Array.from(
-			track.querySelectorAll<HTMLElement>("[data-latest-card]"),
-		);
-		if (cards.length < 2) return;
-
-		let frame = 0;
-		const syncDots = () => {
-			frame = 0;
-			// 卡片间距可能为 0，用首两张的位移差当步长，避免除零
-			const step =
-				cards.length > 1
-					? cards[1].offsetLeft - cards[0].offsetLeft
-					: track.clientWidth;
-			const index = step > 0
-				? Math.round(track.scrollLeft / step)
-				: 0;
-			const active = Math.min(Math.max(index, 0), dots.length - 1);
-			dots.forEach((dot, i) => {
-				dot.classList.toggle("is-active", i === active);
-			});
-		};
-		const onScroll = () => {
-			if (frame) return;
-			frame = window.requestAnimationFrame(syncDots);
-		};
-
-		track.addEventListener("scroll", onScroll, { passive: true });
-		syncDots();
-		cleanups.push(() => {
-			track.removeEventListener("scroll", onScroll);
-			if (frame) window.cancelAnimationFrame(frame);
-			frame = 0;
-		});
-	}
-
-	/** 入场动效：首屏分层进场（头像 → 名字 → 简介 → 文章卡 → 统计/联系） */
-	async function initEntrance(root: HTMLElement, generation: number): Promise<void> {
-		let revertEntrance: Cleanup | undefined;
-		try {
-			// 只剩首屏入场，不再需要 ScrollTrigger，省掉一份滚动插件
-			const { gsap } = await import("gsap");
-			if (generation !== mobileGeneration || !root.isConnected) return;
-			const q = gsap.utils.selector(root);
-			// gsap 3.15 起 context() 首参为空时返回 ambient context 而非新建实例，
-			// 必须传函数；与 home-hero-controller 的写法保持一致。
-			const ctx = gsap.context(() => {}, root);
-			revertEntrance = () => ctx.revert();
-			// 先登记清理，初始化中途失败也能撤销已创建的动画。
-			cleanups.push(revertEntrance);
-			ctx.add(() => {
-				// CSS 预隐藏的百分比位移在 computed 中会解析为 px，先归一到 GSAP 的百分比状态
-				gsap.set(q(".home-mobile-hero__name-char"), { yPercent: 120, y: 0 });
-
-				// —— 入场：从上往下分层进场，文章卡带单独收尾 ——
-				const latest = root.querySelector<HTMLElement>("[data-mobile-latest]");
-				// 位移放在卡带外层（track 有 overflow，卡片自己下移会被裁掉），
-				// 卡片只做缩放 + 淡入，逐个错开
-				const tl = gsap
-					.timeline()
-					.to(
-						q(".home-mobile-hero__avatar"),
-						{ clipPath: "circle(75%)", scale: 1, duration: 1.15, ease: "expo.out" },
-						0,
-					)
-					.to(
-						q(".home-mobile-hero__name-char"),
-						{ yPercent: 0, duration: 1.05, ease: "power4.out", stagger: 0.05 },
-						0.2,
-					)
-					.fromTo(
-						q(".home-mobile-hero__name"),
-						{ scaleX: 1.05 },
-						{ scaleX: 1, duration: 0.9, ease: "expo.out" },
-						0.25,
-					)
-					.to(
-						q(".home-mobile-hero__occupation"),
-						{ y: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
-						0.55,
-					)
-					.to(
-						q(".home-mobile-hero__bio"),
-						{ y: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
-						0.7,
-					);
-				if (latest) {
-					tl.to(
-						latest,
-						{ y: 0, duration: 1.1, ease: "expo.out" },
-						0.8,
-					)
-						.to(
-							q(".home-mobile-latest__card"),
-							{
-								scale: 1,
-								opacity: 1,
-								duration: 0.9,
-								ease: "power3.out",
-								stagger: 0.09,
-							},
-							0.86,
-						)
-						.to(q(".home-mobile-latest__dots"), { opacity: 1, duration: 0.6, ease: "power2.out" }, 1.15);
-				}
-				tl.to(
-					q(".home-mobile-stats-wrap"),
-					{ y: 0, opacity: 1, duration: 1, ease: "expo.out" },
-					1.0,
-				).to(
-					q(".home-mobile-social__btn"),
-					{
-						scale: 1,
-						opacity: 1,
-						duration: 0.7,
-						ease: "back.out(1.7)",
-						stagger: 0.06,
-					},
-					1.15,
-				);
-			});
-		} catch {
-			if (generation !== mobileGeneration || !root.isConnected) return;
-			// GSAP 加载或初始化失败时撤销半成品并解除隐藏，不影响下一次挂载。
-			revertEntrance?.();
-			root.classList.remove("is-anim");
-		}
-	}
-
-	async function initHomeMobile(): Promise<void> {
-		cleanupHomeMobile();
+	function initHomeMobile(): void {
 		const root = document.getElementById("home-mobile");
 		if (!root) return;
-		const generation = mobileGeneration;
-		cleanups.push(() => {
-			root.classList.remove("is-anim");
-			root.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
-		});
 		const reduceMotion = window.matchMedia(
 			"(prefers-reduced-motion: reduce)",
 		).matches;
-		root.classList.toggle("is-anim", !reduceMotion);
-		initVisitStats(root);
-		initStatPopups(root);
-		initLatestCarousel(root);
-		// 只等待模块加载与动画登记，不等待入场时间轴或滚动动画播放结束。
-		if (!reduceMotion) await initEntrance(root, generation);
+		if (reduceMotion) return;
+		root.classList.add("is-anim");
+		cleanup = () => {
+			root.classList.remove("is-anim");
+			root.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+		};
 	}
 
-	// 同 HomeDataLayer：容器替换前清理（bindHomeLayer 内部走 astro:before-swap），
-	// 旧的 swup:willReplaceContent 是 swup 3 的名字，在 swup 4 下不会触发
-	bindHomeLayer("mobile", { media: "(max-width: 768px)", boot: initHomeMobile, teardown: cleanupHomeMobile });
+	bindHomeLayer("mobile", {
+		media: "(max-width: 768px)",
+		boot: initHomeMobile,
+		teardown: () => {
+			cleanup?.();
+			cleanup = null;
+		},
+	});
 </script>

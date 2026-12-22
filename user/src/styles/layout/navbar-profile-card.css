@@ -179,10 +179,10 @@
 
 .profile-card__occupation {
 	font-size: 0.66rem;
+	line-height: 1.45;
 	opacity: 0.6;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	text-align: center;
+	white-space: pre-line;
 }
 
 .profile-card__identity:hover .profile-card__name {

@@ -9,6 +9,7 @@ import {
 import { createLoginLimiter, loginClient } from './login-limiter.mjs';
 import { buildSessionInfo, resolveStorageConfig } from './repo-config.mjs';
 import matter from './safe-matter.mjs';
+import { getSiteSettings, saveSiteSettings } from './site-settings.mjs';
 import { createWritingStore } from './storage.mjs';
 import {
   assertRequestSize,
@@ -391,6 +392,14 @@ export async function handleWritingRequest(
 
     if (request.method === 'GET' && route === '/session') {
       return json(buildSessionInfo(env));
+    }
+
+    if (route === '/site-settings') {
+      if (request.method === 'GET') return json(getSiteSettings(env));
+      if (request.method === 'POST' || request.method === 'PUT') {
+        return json(await saveSiteSettings(env, await readJson(request)));
+      }
+      return fail('Method not allowed', 405);
     }
 
     const cfg = resolveStorageConfig(env);

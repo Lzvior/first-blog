@@ -22,6 +22,7 @@ import {
 import { MAX_REQUEST_BYTES } from './api/_lib/writing-session.mjs';
 import { createContentBuild } from './api/_lib/content-build.mjs';
 import { createSitePublisher } from './api/_lib/site-publisher.mjs';
+import { loadSiteSettings } from './api/_lib/site-settings.mjs';
 import { cookieSession, verifySession } from './api/_lib/writing-session.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -195,8 +196,10 @@ const server = http.createServer(async (req, res) => {
       const contentChanged =
         response.ok &&
         !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-        !/^\/api\/writing\/(auth|logout)\/?$/.test(url.pathname);
-      if (siteBuild && contentChanged) {
+        !/^\/api\/writing\/(auth|logout|site-settings)\/?$/.test(url.pathname);
+      const serverStorage =
+        String(process.env.WRITING_STORAGE_MODE || '').trim().toLowerCase() === 'server';
+      if (siteBuild && contentChanged && serverStorage) {
         void siteBuild.request(`${req.method} ${url.pathname}`).catch(error => {
           console.error('[blog-admin] 前台重建失败:', error?.message || error);
         });
@@ -279,6 +282,8 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: error.message || 'Internal error' }));
   }
 });
+
+await loadSiteSettings(process.env);
 
 server.listen(PORT, HOST, () => {
   console.log(`[blog-admin] listening on http://${HOST}:${PORT} (UI: ${UI_DIR})`);

@@ -16,7 +16,7 @@ import "@/styles/components/home-mobile.css";
 import "@/styles/components/home-blinds.css";---
 
 <MainGridLayout
-	title="Java 后端与 AI 工程实践"
+	title={siteConfig.title}
 	description={siteConfig.description}
 	hasOwnH1={true}
 	sidebarPosition="none"
@@ -43,10 +43,11 @@ import "@/styles/components/home-blinds.css";---
 	/>
 	<div class="home-page">
 		<HomeHero />
-		<HomeDataLayer />
 		{/* 左下角角色是 sticky 的，必须排在第二层之后，才会一路停到第二层底部 */}
 		<HeroDialogue />
 		<HomeBlinds />
+		{/* 五张明信片滑完后随页面上滚退场，四卡面板紧接在底栏上方露出 */}
+		<HomeDataLayer />
 		<HomeMobile />
 	</div>
 </MainGridLayout>

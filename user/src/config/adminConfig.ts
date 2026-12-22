@@ -6,7 +6,7 @@
  * 不再包含任何后台代码或凭据。
  *
  * 地址来源（构建期环境变量，缺省值即当前线上形态）：
- *   PUBLIC_ADMIN_BASE_URL  后台站点地址，缺省 https://blog.mourn.top
+ *   PUBLIC_ADMIN_BASE_URL  后台站点地址，缺省 https://admin.mourn.top
  *   PUBLIC_API_BASE_URL    前台调用后台接口的基地址，缺省空字符串（同源相对路径）
  *
  * 同源相对路径优先：若在 EdgeOne 上把 /api/* 反代到后台，
@@ -22,7 +22,7 @@ function normalizeBase(value: string | undefined): string {
 
 /** 后台站点根地址（管理界面入口、后台构建产物的部署位置） */
 export const adminBaseUrl = normalizeBase(
-	env.PUBLIC_ADMIN_BASE_URL || "https://blog.mourn.top",
+	env.PUBLIC_ADMIN_BASE_URL || "https://admin.mourn.top",
 );
 
 /**
@@ -37,7 +37,7 @@ export function backendApi(path: string): string {
 	return apiBaseUrl ? `${apiBaseUrl}${normalized}` : normalized;
 }
 
-/** 后台管理界面入口（如 https://blog.mourn.top/admin/） */
+/** 后台管理界面入口（如 https://admin.mourn.top/admin/） */
 export function adminUrl(path = ""): string {
 	const base = adminBaseUrl || "";
 	const suffix = path ? (path.startsWith("/") ? path : `/${path}`) : "/admin/";

@@ -57,8 +57,6 @@ const DIALOGUE_SLIDE_END = INTERACTION_HOLD_START;
 /** 整图拼合完成（0.75 隐藏碎片）后，导引线与纯色底同时由中点铺开，铺满才开始放大整图 */
 const GUIDE_REVEAL_TIME = 0.75;
 const GUIDE_REVEAL_DURATION = 0.16;
-/** 竖线比横线晚一拍铺开，像先拉横向参考线再拉竖向 */
-const GUIDE_VERTICAL_DELAY = 0.03;
 /** 导引线铺满后的照片落位段：整图上移居中并收成照片尺寸 */
 const PHOTO_SETTLE_TIME = GUIDE_REVEAL_TIME + GUIDE_REVEAL_DURATION;
 const PHOTO_SETTLE_DURATION = 0.2;
@@ -69,7 +67,6 @@ const PHOTO_OVERLAY_ROTATION = 5;
 /** 叠加图滑入的起点：从照片盒底部再往下探半张图高 */
 const PHOTO_OVERLAY_SLIDE_IN = 0.55;
 /** 倾斜比平移多走的时长：转动贯穿整段平移、落位后再收一点，避免 3D 角度一把到位 */
-const PHOTO_ROTATION_TAIL = 0.25;
 /** 照片态尺寸相对虚线列宽 / 横线画幅高的比例，先撞到的约束生效 */
 const PHOTO_WIDTH_RATIO = 0.62;
 const PHOTO_HEIGHT_RATIO = 0.96;
@@ -81,11 +78,6 @@ const INTRO_REVEAL_TIME = PHOTO_SETTLE_TIME + PHOTO_SETTLE_DURATION;
 /** 玩偶角点对齐用的微调：照片逆时针倾斜后真实左下角偏右偏下，玩偶再往左下挪一点 */
 const DIALOGUE_CORNER_SHIFT_X = -40;
 const DIALOGUE_CORNER_SHIFT_Y = 36;
-/** 与 .g-guide 的 stroke-dasharray 一致：一个划 14 + 一个空 12 */
-const GUIDE_DASH_PERIOD = 26;
-/** 竖线视差走的周期数：位移恒为整周期，交接处的虚线相位才不会错位 */
-const GUIDE_DASH_CYCLES = 2;
-const GUIDE_DASH_FLOW = GUIDE_DASH_PERIOD * GUIDE_DASH_CYCLES;
 /**
  * 首屏拼合时间线的滚动预算：[时间线时刻, 累计占比]，占比以「除尾部驻留外的距离」为 1。
  *
@@ -103,16 +95,8 @@ const HERO_SCROLL_BUDGET: ReadonlyArray<readonly [number, number]> = [
 	[0.72, 0.36],
 	// 整图淡入、碎片隐藏
 	[0.75, 0.4],
-	// 导引线铺开 + 照片描边蔓延 + 竖线虚线流动
-	[0.91, 0.53],
-	// 整图上移收成照片并倾斜
-	[1.11, 0.69],
-	// 三张票签倒下、叠加图滑入、作者标牌淡入
-	[1.23, 0.78],
-	// 角色从照片左下角探出
-	[1.34, 0.83],
-	// 角色滑到视口左下角：收尾主镜头，留足距离才滑得动
-	[1.46, 1],
+	// 照片描边蔓延闭合：闭合即结束首屏 pin，紧接着交给横向行记首图收缩
+	[0.91, 1],
 ];
 let initialReloadHandled = false;
 
@@ -278,16 +262,7 @@ export function mountHomeHero(): () => void {
 	const mosaicGrid = hero.querySelector<HTMLElement>("[data-hero-mosaic-grid]");
 	const mosaicImage = mosaicComplete?.querySelector("img");
 	const backdrop = hero.querySelector<HTMLElement>(".home-hero__backdrop");
-	const guideRows = hero.querySelector<SVGSVGElement>(".home-guide__guide--h");
-	const guideColumns = hero.querySelector<SVGSVGElement>(
-		".home-guide__guide--v",
-	);
-	const guideColumnLines = Array.from(
-		guideColumns?.querySelectorAll<SVGLineElement>("line") ?? [],
-	);
-	const introCards = Array.from(
-		hero.querySelectorAll<HTMLElement>(".home-hero__intro-card"),
-	);
+	const guideColumns = hero.querySelector<SVGSVGElement>(".home-guide__guide--v");
 	const photoOverlay = hero.querySelector<HTMLElement>(
 		"[data-hero-photo-overlay]",
 	);
@@ -862,32 +837,8 @@ export function mountHomeHero(): () => void {
 			);
 		}
 
-		// 导引线铺满后整图不再铺满画幅：上移居中并左移到左虚线处、收成照片尺寸；
-		// 立体阴影由 CSS 落在整图上，右腾出的列给介绍面板
-		timeline.fromTo(
-			mosaic,
-			{ x: 0, y: 0, scale: 1 },
-			{
-				x: () => mosaicGeometry.x,
-				y: () => mosaicGeometry.y,
-				scale: () => mosaicGeometry.scale,
-				duration: PHOTO_SETTLE_DURATION,
-				ease: "power3.inOut",
-			},
-			PHOTO_SETTLE_TIME,
-		);
-		// 倾斜与平移同帧起步、但走得更长：平移全程都在转，落位后再收一段才停，
-		// 角度不会在平移起点一把到位
-		timeline.fromTo(
-			mosaic,
-			{ rotation: 0 },
-			{
-				rotation: PHOTO_ROTATION,
-				duration: PHOTO_SETTLE_DURATION + PHOTO_ROTATION_TAIL,
-				ease: "power1.inOut",
-			},
-			PHOTO_SETTLE_TIME,
-		);
+		// 照片落位到左上并倾斜的收尾已取消：整图保持在画幅正中，
+		// 后续由影像层把同一张图直接缩小收进首张吊牌。
 		if (photoFramePaths.length) {
 			// 拼合一完成（碎片隐藏、导引线同段铺开时）边框就从四角沿四边向中点蔓延，
 			// 不等照片落位；描边在拼合框内，之后跟着照片一起左移倾斜。
@@ -903,28 +854,13 @@ export function mountHomeHero(): () => void {
 				GUIDE_REVEAL_TIME,
 			);
 		}
-		if (introCards.length) {
-			// 三张介绍卡初始绕右下角竖立，照片落位后顶部往左倒下归位、错峰分层
-			timeline.fromTo(
-				introCards,
-				{ autoAlpha: 0, rotate: 90 },
-				{
-					autoAlpha: 1,
-					rotate: 0,
-					duration: 0.16,
-					ease: "power2.out",
-					stagger: 0.05,
-				},
-				INTRO_REVEAL_TIME,
-			);
-		}
 		if (photoAuthor) {
-			// 主图作者标牌随介绍卡同拍淡入，此时照片已缩到落位比例
+			// 主图作者标牌在导引线铺开、照片描边闭合后淡入
 			timeline.fromTo(
 				photoAuthor,
 				{ autoAlpha: 0 },
 				{ autoAlpha: 1, duration: 0.1, ease: "power1.out" },
-				INTRO_REVEAL_TIME,
+				GUIDE_REVEAL_TIME + GUIDE_REVEAL_DURATION - 0.04,
 			);
 		}
 		if (photoOverlay) {
@@ -947,46 +883,14 @@ export function mountHomeHero(): () => void {
 				INTRO_REVEAL_TIME,
 			);
 		}
-		if (backdrop && guideRows && guideColumns) {
-			// 纯色底淡入遮掉缝线，与导引线由中点铺开同一段进行
+		if (backdrop) {
+			// 纯色底淡入遮掉拼图缝线；导引线已移除
 			timeline.fromTo(
 				backdrop,
 				{ opacity: 0 },
 				{
 					opacity: 1,
 					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
-				},
-				GUIDE_REVEAL_TIME,
-			);
-			timeline.fromTo(
-				guideRows,
-				{ clipPath: "inset(-5px 50% -5px 50%)" },
-				{
-					clipPath: "inset(-5px 0% -5px 0%)",
-					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
-				},
-				GUIDE_REVEAL_TIME,
-			);
-			timeline.fromTo(
-				guideColumns,
-				{ clipPath: "inset(50% -5px 50% -5px)" },
-				{
-					clipPath: "inset(0% -5px 0% -5px)",
-					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
-				},
-				GUIDE_REVEAL_TIME + GUIDE_VERTICAL_DELAY,
-			);
-			// 竖线视差：只让虚线整体往下流，线两端不动、且只走整数个周期，
-			// 既保住与第二层竖线在交接处的相位，也不会看着像线被拉断
-			timeline.fromTo(
-				guideColumnLines,
-				{ strokeDashoffset: 13 },
-				{
-					strokeDashoffset: 13 + GUIDE_DASH_FLOW,
-					duration: GUIDE_REVEAL_DURATION + PHOTO_SETTLE_DURATION,
 					ease: "power2.inOut",
 				},
 				GUIDE_REVEAL_TIME,

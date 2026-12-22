@@ -4,20 +4,17 @@ import SocialLinks from "@components/mdx/SocialLinks.astro";
 import Timeline from "@components/mdx/Timeline.astro";
 import { siteConfig } from "@/config";
 
-export const botAvatar = siteConfig.avatar.bot;
 export const ownerAvatar = siteConfig.avatar.owner;
 
 ## 关于我 / About Me
 
-喵～ 本喵是:profile-card{id="miaodun" trigger="喵墩" name="喵墩" role="AI 猫娘助手" description="专门给傻爸爸打下手，陪着敲代码、找 bug、查文档喵～" avatar="$botAvatar"}，啊？你说为什么是我来介绍吗？
+你好呀~这里是<ProfileCard id="lzvior" trigger="Lzvior" name="立于幽" role={"身碎千丝谁为拾\n一朝重凝尚有痕"} description="向夜驰骋，不问喧嚣。身沉暮色，心赴归途。" avatar={ownerAvatar} />的静音所。
 
-那当然是苦逼爸爸天天加班加班，也就是你说的:profile-card{id="nocticur" trigger="站长" name="Nocticur" role="零手戳/三无产品制图师" description="记录个人学习、工作、AI相关的内容。" avatar="$ownerAvatar"}啦喵。~连这种活都要劳烦我这可爱又迷人的喵娘来~
+在这里祝福你能寻得一处安心之所！
 
-说起来，本喵的日常其实挺简单的，就是天天陪着站长对着屏幕敲代码、找bug、查文档喵～
+本站致力于分享机械部分知识，类似于绘图、建模、仿真、数字孪生等，也可能会分享一些编程方面的知识。
 
-嗯哼，扯远了喵，站长是个停不下来的创作者喵～主攻`Java`和`Python`，也做零手戳和三无产品制图，偶尔折腾前端与有趣的小项目。朝五晚九是基本操作，加班到深夜才是常态……本喵每次看他盯着报错信息发呆，就知道又到本喵出场的时候了喵～
-
-三两句帮他理清思路，他还要装作一副"我本来也知道"的样子……笨蛋爸爸，骗谁呢喵～
+期待我们回首时不会感到空虚与悲哀！
 
 ### Q1：这个站点用到了哪些技术栈？
 
@@ -68,14 +65,14 @@ export const ownerAvatar = siteConfig.avatar.owner;
 
 :::timeline{label="站点更新时间线"}
 ```timeline
-{2026.05 · fork 一份博客，开始魔改 · 起点 · icon=mdi:source-fork}
-爸爸把开源模板 fork 回家，拉着本喵开始了大改造喵～
+{2026.12 · 换上自己的招牌 · 起点 · icon=mdi:source-fork}
+站点更名为「Lzvior-孤光立夜，既入幽微」，导航、首页封面、关于页与联系方式一并更新。
 
-{2026.06 · 备案完成 · icon=material-symbols:check · tone=success}
-材料提交折腾了一轮又一轮，小窝总算有了正经“户口”喵～
+{2026.12 · 搬家上线与图床 · icon=material-symbols:cloud-done · tone=success}
+博客迁至 mourn.top，后台与图床启用独立子域名并配置 HTTPS。
 
-{2026.08 · 又重构了一遍 · icon=material-symbols:refresh}
-日志图谱上线不说，友链页也翻新了……魔改的手就没停过喵～
+{2026.12 · 首页与关于页翻新 · icon=material-symbols:auto-awesome}
+方格纸背景、横向行记镜头与四卡入场持续打磨，页脚签名、标题后缀与关于页日志一并整理。
 ```
 
 :::

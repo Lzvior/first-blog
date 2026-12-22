@@ -851,7 +851,7 @@
 	letter-spacing: 0.02em;
 }
 .di-profile__name:hover { color: var(--di-accent); }
-.di-profile__occupation { font-size: 10.5px; line-height: 1.4; color: var(--di-text-dim); }
+.di-profile__occupation { font-size: 10.5px; line-height: 1.4; color: var(--di-text-dim); text-align: center; white-space: pre-line; }
 .di-profile__socials { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: auto; padding-top: 14px; flex: 0 0 auto; }
 .di-profile__social {
 	display: inline-grid;

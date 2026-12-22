@@ -90,7 +90,8 @@ const monthNames = Array.from({ length: 12 }, (_, month) =>
 	monthFormatter.format(new Date(2000, month, 1)),
 );
 
-const displayName = homeConfig.displayName || homeConfig.name;
+// 个人名片展示通用名字（首页大标题用 displayName）
+const displayName = homeConfig.name;
 const avatar = siteConfig.avatar.owner ? url(siteConfig.avatar.owner) : "";
 // 个人名片横幅：public 绝对路径 / 远程 URL 直接用；留空则回退为头像做背景
 const bannerRaw = homeConfig.avatarBanner || "";

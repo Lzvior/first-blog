@@ -68,7 +68,7 @@ export const adminNavigationGroups: Array<{
 	{
 		label: "站点",
 		items: [
-			{ id: "settings", label: "站点管理", icon: "◇" },
+			{ id: "settings", label: "站点设置", icon: "◇" },
 			{ id: "announcements", label: "公告管理", icon: "◈" },
 			...contentModules.filter((item) => item.group === "站点"),
 		],

@@ -90,6 +90,7 @@ const buildNavBarConfig = (): NavBarConfig => {
 		: null;
 
 	// 5. 统一组装导航栏链接（顺序：主页 → 导航 → 文章 → 联系我 → 其他）
+	//    主页只作为普通入口，不再挂下拉子项
 	const links: (NavBarLink | LinkPreset)[] = [
 		LinkPreset.Home,
 		...(linksNav ? [linksNav] : []),

@@ -4,11 +4,20 @@ import FooterSignature from "@components/layout/FooterSignature.astro";
 import { footerConfig, homeConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
+import { getSortedPosts } from "@/utils/content-utils";
+import { formatDateI18n } from "@/utils/date-utils";
 import { url } from "@/utils/url-utils";
 
 const currentYear = new Date().getFullYear();
 const siteStartDate = siteConfig.siteStartDate || "";
 const { socialLinks, beian, poweredBy } = footerConfig;
+const tagline = Array.isArray(homeConfig.bio)
+	? homeConfig.bio[0] || ""
+	: homeConfig.bio || "";
+const latestPost = (await getSortedPosts())[0];
+const lastUpdatedText = latestPost
+	? formatDateI18n(latestPost.data.published)
+	: "";
 
 function getSiteStartTimestamp(value: string): number | null {
 	if (!value) return null;
@@ -54,23 +63,25 @@ const opensInNewTab = (href: string) => !/^(mailto:|tel:)/i.test(href);
 		</div>
 
 		<div class="site-footer__primary">
-			<section class="site-footer__brand" aria-label={homeConfig.name}>
-				<FooterSignature />
-			</section>
+		<section class="site-footer__brand" aria-label={homeConfig.name}>
+			<FooterSignature />
+			{tagline && <p class="site-footer__tagline">{tagline}</p>}
+		</section>
 
 			<nav class="site-footer__contact" aria-label={i18n(I18nKey.contactMethods)}>
 				<p class="site-footer__eyebrow">{i18n(I18nKey.contactMethods)}</p>
 				<ul class="site-footer__social-list" role="list">
 					{socialLinks.map((link) => (
 						<li>
-							<a
-								class="site-footer__social-link"
-								href={link.href}
-								target={opensInNewTab(link.href) ? "_blank" : undefined}
-								rel={opensInNewTab(link.href) ? "noreferrer" : undefined}
-								aria-label={link.label}
-								data-tooltip={link.label}
-							>
+						<a
+							class="site-footer__social-link"
+							href={link.href || undefined}
+							target={link.href && opensInNewTab(link.href) ? "_blank" : undefined}
+							rel={link.href && opensInNewTab(link.href) ? "noreferrer" : undefined}
+							aria-label={link.label}
+							aria-disabled={link.href ? undefined : "true"}
+							data-tooltip={link.label}
+						>
 								<Icon name={link.icon} is:inline aria-hidden="true" />
 							</a>
 						</li>
@@ -89,6 +100,9 @@ const opensInNewTab = (href: string) => !/^(mailto:|tel:)/i.test(href);
 						{i18n(I18nKey.siteAgreement)}
 					</button>
 				</div>
+				{lastUpdatedText && (
+					<p class="site-footer__updated">最后更新于 {lastUpdatedText}</p>
+				)}
 			</nav>
 		</div>
 

@@ -92,6 +92,42 @@ type Announcement = {
 	items: AnnouncementItem[];
 };
 type ConfigModule = "sidebar" | "announcements";
+type DeployMode = "server" | "server-github" | "github";
+type SiteSettings = {
+	mode: DeployMode;
+	storageMode: "server" | "repo";
+	mirror: string | null;
+	provider: string;
+	repo: string;
+	branch: string;
+	tokenReady: boolean;
+	buildEnabled: boolean;
+};
+const deployModes: Array<{
+	id: DeployMode;
+	title: string;
+	badge: string;
+	description: string;
+}> = [
+	{
+		id: "server",
+		title: "部署到本服务器",
+		badge: "服务器",
+		description: "内容保存在本机服务器，保存后自动重建并上线，不推送 GitHub。",
+	},
+	{
+		id: "server-github",
+		title: "服务器 + GitHub 同步",
+		badge: "双写",
+		description: "内容主存本机服务器，同时镜像提交到 GitHub，并由本机重建上线。",
+	},
+	{
+		id: "github",
+		title: "GitHub 仓库部署",
+		badge: "GitHub",
+		description: "内容直接提交到 GitHub 仓库，由 GitHub Actions 或外部平台构建发布。",
+	},
+];
 type ConfigBuffer = {
 	sidebar?: { value: Sidebar; version: string; previousLocal?: string };
 	announcements?: {
@@ -164,6 +200,13 @@ let sidebarBackup = $state("");
 let announcementBackup = $state("");
 let settingsReady = $state(false);
 let settingsBufferKey = "settings";
+let siteSettings = $state<SiteSettings | null>(null);
+let deployBaseline = $state<DeployMode>("server");
+let deploySaving = $state(false);
+let deployMessage = $state("");
+const deployDirty = $derived(
+	Boolean(siteSettings && siteSettings.mode !== deployBaseline),
+);
 let bufferMessage = $state("");
 let conflictModule = $state<ConfigModule | null>(null);
 let comparison = $state<{
@@ -269,12 +312,13 @@ async function load(restoreLocal = false) {
 	loading = true;
 	message = "";
 	try {
-		const [postData, routineData, sidebarData, announcementData] =
+		const [postData, routineData, sidebarData, announcementData, siteData] =
 			await Promise.all([
 				api("/api/writing/posts/?_=" + Date.now()),
 				api("/api/writing/content/routines/"),
 				api(configPath("sidebar")),
 				api(configPath("announcements")),
+				api("/api/writing/site-settings/?_=" + Date.now()),
 			]);
 		// Parse all replies before changing any draft or version.
 		const nextSidebar = JSON.parse(sidebarData.source) as Sidebar;
@@ -303,6 +347,9 @@ async function load(restoreLocal = false) {
 		announcementBaseline = announcementSource(nextAnnouncements);
 		sidebarBackup = "";
 		announcementBackup = "";
+		siteSettings = siteData as SiteSettings;
+		deployBaseline = siteSettings.mode;
+		deployMessage = "";
 		comparison = null;
 		conflictModule = null;
 		if (restoreLocal) {
@@ -590,6 +637,25 @@ async function saveConfig(module: ConfigModule) {
 		}
 	} finally {
 		loading = false;
+	}
+}
+async function saveDeployMode() {
+	if (!siteSettings || !deployDirty || deploySaving) return;
+	deploySaving = true;
+	deployMessage = "";
+	message = "";
+	try {
+		const result = (await api("/api/writing/site-settings/", {
+			method: "POST",
+			body: JSON.stringify({ mode: siteSettings.mode }),
+		})) as SiteSettings;
+		siteSettings = result;
+		deployBaseline = result.mode;
+		deployMessage = "部署方式已保存，后续内容保存与发布将使用新通道。";
+	} catch (error) {
+		deployMessage = errorMessage(error);
+	} finally {
+		deploySaving = false;
 	}
 }
 async function compareConfig(module = conflictModule) {
@@ -895,6 +961,36 @@ onMount(() => {
         </section>
         <section id="admin-settings" hidden={active !== "settings"} class="admin-section admin-tools">
           <div class="admin-section-title">
+            <div><p class="admin-eyebrow">SITE</p><h2>站点设置</h2><p class="admin-muted">选择部署方式，并管理首页左右侧栏组件。</p></div>
+          </div>
+          <div class="admin-panel admin-deploy-panel">
+            <div class="admin-panel-heading"><h2>部署方式</h2><span class="admin-hint">保存后立即切换内容保存与发布通道</span></div>
+            {#if siteSettings}
+              <div class="admin-deploy-options" role="radiogroup" aria-label="部署方式">
+                {#each deployModes as option}
+                  <label class:active={siteSettings.mode === option.id} class="admin-deploy-option">
+                    <input type="radio" name="deploy-mode" value={option.id} checked={siteSettings.mode === option.id} onchange={() => { if (siteSettings) { siteSettings = { ...siteSettings, mode: option.id }; deployMessage = ""; } }} />
+                    <span><strong>{option.title}<em>{option.badge}</em></strong><small>{option.description}</small></span>
+                  </label>
+                {/each}
+              </div>
+              <div class="admin-deploy-meta">
+                <span>内容仓库：{siteSettings.repo || "未配置"}</span>
+                <span>分支：{siteSettings.branch || "默认"}</span>
+                <span>GitHub 凭据：{siteSettings.tokenReady ? "已配置" : "未配置"}</span>
+                <span>本机自动构建：{siteSettings.buildEnabled ? "已启用" : "未启用"}</span>
+              </div>
+              {#if siteSettings.mode !== "server" && !siteSettings.tokenReady}
+                <p class="admin-error">当前未配置 GitHub Token，选择 GitHub 通道后无法保存或同步。</p>
+              {/if}
+              <div class="admin-deploy-actions">
+                {#if deployDirty}<span class="admin-unsaved">未保存</span>{/if}
+                <button class="admin-primary" disabled={!deployDirty || deploySaving} onclick={() => void saveDeployMode()}>{deploySaving ? "保存中…" : "保存部署方式"}</button>
+              </div>
+              {#if deployMessage}<p class="admin-hint" role="status">{deployMessage}</p>{/if}
+            {:else}<div class="admin-empty">正在读取站点设置…</div>{/if}
+          </div>
+          <div class="admin-section-title admin-subsection-title">
             <div><p class="admin-eyebrow">LAYOUT</p><h2>组件管理</h2><p class="admin-muted">设置左右侧栏中的组件，修改后统一保存。</p></div>
             <div class="admin-actions">
               {#if sidebarDirty}<span class="admin-unsaved">未保存</span>{/if}
@@ -1051,6 +1147,15 @@ onMount(() => {
   .admin-resume { margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:20px }
   .admin-empty { padding:35px 10px;text-align:center;color:var(--a-muted);font-size:12px;line-height:1.7 }
   .admin-unsaved { color:#bf8f39;font-size:11px }.admin-settings-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px }
+  .admin-deploy-panel { margin-bottom:22px }.admin-subsection-title { margin-top:24px }
+  .admin-deploy-options { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px }
+  .admin-deploy-option { display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--a-border);border-radius:10px;cursor:pointer;background:var(--a-bg) }
+  .admin-deploy-option:hover { border-color:var(--a-accent) }.admin-deploy-option.active { border-color:var(--a-accent);background:var(--a-selected) }
+  .admin-deploy-option input { margin-top:3px;accent-color:var(--a-accent) }.admin-deploy-option span { display:block;min-width:0 }
+  .admin-deploy-option strong { display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px }.admin-deploy-option em { font-style:normal;font-size:10px;color:var(--a-accent);border:1px solid var(--a-border);border-radius:99px;padding:2px 7px }
+  .admin-deploy-option small { display:block;color:var(--a-muted);font-size:11px;line-height:1.65;margin-top:6px }
+  .admin-deploy-meta { display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;color:var(--a-muted);font-size:11px }
+  .admin-deploy-actions { display:flex;align-items:center;gap:10px;margin-top:14px }
   .admin-component-row { justify-content:flex-start }.admin-component-row>span:nth-child(2) { flex:1 }.admin-component-row small { display:block;color:var(--a-muted);font-size:10px;margin-top:3px }
   .admin-drag { color:var(--a-muted) }.admin-order-button { border:1px solid var(--a-border);background:transparent;color:var(--a-muted);border-radius:6px;width:27px;height:27px;display:inline-grid;place-items:center;cursor:pointer }
   .admin-order-button:hover { color:var(--a-accent);border-color:var(--a-accent) }
@@ -1080,7 +1185,7 @@ onMount(() => {
   .admin-login-card form label { color:#9aa4b2;font-size:12px }.admin-login-card .admin-primary { width:100%;margin-top:17px }.admin-error { color:#f19b9b;font-size:12px;margin:15px 0 0;line-height:1.7 }
   .admin-backdrop { display:none }
   @media(min-width:1500px) { .admin-fields { grid-template-columns:1fr 2fr 1fr 1.5fr } }
-  @media(max-width:1100px) { .admin-announcement-workspace { grid-template-columns:1fr }.admin-preview-tabs { display:flex }.admin-announcement-preview { display:none;position:static }.show-preview .admin-announcement-preview { display:block }.show-preview .admin-announcement-editor { display:none }.admin-grid { grid-template-columns:1fr }.admin-side-stack { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+  @media(max-width:1100px) { .admin-deploy-options { grid-template-columns:1fr }.admin-announcement-workspace { grid-template-columns:1fr }.admin-preview-tabs { display:flex }.admin-announcement-preview { display:none;position:static }.show-preview .admin-announcement-preview { display:block }.show-preview .admin-announcement-editor { display:none }.admin-grid { grid-template-columns:1fr }.admin-side-stack { grid-template-columns:repeat(2,minmax(0,1fr)) } }
   @media(max-width:980px) { .admin-sidebar { width:208px;flex-basis:208px }.admin-content { padding:28px 22px }.admin-heading { flex-wrap:wrap }.admin-topbar { padding:0 22px } }
   @media(max-width:680px) { .admin-sidebar { position:fixed;left:-250px;top:0;width:240px;flex-basis:240px;transition:left .18s }.admin-sidebar.open { left:0 }.admin-backdrop { display:block;position:fixed;inset:0;background:#0008;border:0;z-index:15 }.admin-menu-button { display:flex }.admin-topbar { height:58px;padding:0 16px }.admin-content { padding:24px 16px 50px }.admin-heading h1 { font-size:27px }.admin-actions { margin-top:10px }.admin-stats { grid-template-columns:1fr }.admin-table-head { display:none }.admin-row { grid-template-columns:minmax(0,1fr) auto }.admin-row>span:nth-child(2),.admin-row>span:nth-child(4) { display:none }.admin-row b { display:none }.admin-side-stack,.admin-settings-grid { grid-template-columns:1fr }.admin-section-title { display:block }.admin-resume { display:block }.admin-resume .admin-secondary { margin-top:16px }.admin-fields { grid-template-columns:1fr }.admin-panel { padding:18px }.admin-item-heading { flex-wrap:wrap }.admin-item-actions { margin-left:auto }.admin-toast { right:16px;bottom:16px }.admin-announcement-editor input { font-size:16px } }
   @media(prefers-reduced-motion:reduce) { .admin-aurora { animation:none!important }.admin-sidebar { transition:none } }

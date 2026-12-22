@@ -1,6 +1,6 @@
 /* ============================================
-   移动端首页 — HomeMobile（仅 ≤768px 显示）
-   单屏结构：个人信息（头像/名称/职业/简介）+ 最新文章横滑卡 + 统计/联系图标
+   移动端首页 — 长列表资料页（仅 ≤768px 显示）
+   结构：头像资料区 → 统计 → 社交入口 → 精选 → 最新
    ============================================ */
 
 .home-mobile {
@@ -10,496 +10,309 @@
 @media (max-width: 768px) {
 	.home-mobile {
 		display: block;
+		width: 100%;
+		max-width: 44rem;
+		margin-inline: auto;
+		padding: 2.25rem 1.25rem 6.5rem;
 	}
 
-	/* 移动端隐藏桌面端三层结构（元素+类选择器提高优先级，
-	   避免各层自身的 display 规则在导入顺序上覆盖本条） */
+	/* 移动端隐藏桌面端三层结构 */
 	section.home-hero,
-	section.home-data-layer {
-		display: none;
+	section.home-data-layer,
+	.home-blinds {
+		display: none !important;
 	}
 }
 
-/* ============================================
-   第一层：个人信息区
-   ============================================ */
+/* ---------- 资料区 ---------- */
 
-.home-mobile-hero {
-	min-height: 100svh;
+.home-mobile-profile {
 	display: flex;
 	flex-direction: column;
-	/* 头像块在上、文章卡带压在底部；剩余高度交给 __main 的自动外边距 */
-	justify-content: space-between;
 	align-items: center;
-	padding: 3.5rem 1.25rem 5.75rem; /* 底部为 MobileDock 留出空间 */
+	padding-bottom: 2rem;
 	text-align: center;
 }
 
-.home-mobile-hero__main {
-	/* 显式撑满，名字/职业/简介才按整行居中，不随最长一行抖动 */
-	width: 100%;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	/* 上下自动外边距把剩余高度对半分：高屏上头像是「浮在中间」，
-	   矮屏上自动收成 0，不会把底部卡带顶出视口 */
-	margin-block: auto;
-}
-
-.home-mobile-hero__avatar {
-	width: 7rem;
-	height: 7rem;
+.home-mobile-profile__avatar {
+	width: 5.5rem;
+	height: 5.5rem;
 	border-radius: 50%;
 	overflow: hidden;
-	flex-shrink: 0;
+	border: 2px solid var(--line-divider);
+	box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 18%);
 }
 
-.home-mobile-hero__avatar-img {
+.home-mobile-profile__avatar-img {
 	width: 100%;
 	height: 100%;
 	border-radius: 50%;
 	object-fit: cover;
 }
 
-.home-mobile-hero__name {
-	margin-top: 0.5rem;
-	font-size: 2rem;
-	font-weight: 900;
-	letter-spacing: 0.1em;
+.home-mobile-profile__name {
+	margin: 0.9rem 0 0;
 	color: var(--deep-text);
+	font-size: 1.75rem;
+	font-weight: 900;
+	letter-spacing: 0.08em;
 	line-height: 1.2;
 }
 
-.home-mobile-hero__occupation {
-	margin-top: 0.75rem;
-	max-width: 20rem;
-	font-size: 0.875rem;
+.home-mobile-profile__occupation {
+	margin: 0.5rem 0 0;
+	color: var(--content-meta);
+	font-size: 0.8125rem;
 	line-height: 1.6;
-	color: var(--content-meta);
-}
-
-.home-mobile-hero__bio {
-	margin-top: 1rem;
-	max-width: 21rem;
-	font-size: 0.75rem;
-	line-height: 1.7;
-	color: var(--content-meta);
-	opacity: 0.9;
 	white-space: pre-line;
 }
 
-.home-mobile-hero__foot {
-	width: 100%;
-	display: flex;
-	flex-direction: column;
-	gap: 1.4rem;
+.home-mobile-profile__bio {
+	margin: 0.75rem 0 0;
+	max-width: 22rem;
+	color: var(--content-meta);
+	font-size: 0.8125rem;
+	line-height: 1.8;
+	white-space: pre-line;
 }
 
-/* —— 站点信息：单行文本，"·" 分隔 —— */
-
-.home-mobile-stats-wrap {
-	position: relative;
-}
+/* ---------- 统计与社交 ---------- */
 
 .home-mobile-stats {
 	display: flex;
-	align-items: baseline;
-	justify-content: center;
 	flex-wrap: wrap;
-	gap: 0.15rem 0.45rem;
-}
-
-.home-mobile-stat {
-	display: inline-flex;
+	justify-content: center;
 	align-items: baseline;
-	gap: 0.28rem;
-	padding: 0.15rem 0;
-	appearance: none;
-	background: transparent;
-	border: 0;
-	font: inherit;
-	cursor: pointer;
-	-webkit-tap-highlight-color: transparent;
+	gap: 0.3rem 0.5rem;
+	margin-top: 1.15rem;
+	color: var(--content-meta);
+	font-size: 0.8125rem;
 }
 
-.home-mobile-stat:active {
-	opacity: 0.55;
+.home-mobile-stats__item strong {
+	color: var(--deep-text);
+	font-size: 0.9375rem;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
 }
 
 .home-mobile-stats__sep {
-	font-size: 0.75rem;
-	color: var(--content-meta);
-	opacity: 0.7;
+	opacity: 0.6;
 }
-
-.home-mobile-stat__value {
-	font-size: 0.8rem;
-	font-weight: 800;
-	color: var(--deep-text);
-	font-variant-numeric: tabular-nums;
-	line-height: 1.2;
-}
-
-.home-mobile-stat__label {
-	font-size: 0.6875rem;
-	letter-spacing: 0.04em;
-	color: var(--content-meta);
-}
-
-/* —— 统计详情弹窗（统计条上方弹出） —— */
-
-.home-mobile-stats-popup {
-	position: absolute;
-	left: 50%;
-	bottom: calc(100% + 0.6rem);
-	z-index: 20;
-	min-width: 11rem;
-	max-width: 15rem;
-	padding: 0.9rem 1.1rem 0.8rem;
-	border: 2px solid var(--deep-text);
-	border-radius: var(--radius-large);
-	background: var(--page-bg);
-	box-shadow: 0 10px 26px rgba(0, 0, 0, 0.16);
-	text-align: center;
-	opacity: 0;
-	visibility: hidden;
-	pointer-events: none;
-	transform: translateX(-50%) translateY(0.5rem) scale(0.92);
-	transform-origin: bottom center;
-	transition:
-		opacity 200ms ease,
-		transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-		visibility 0ms linear 300ms;
-}
-
-.home-mobile-stats-popup.is-open {
-	opacity: 1;
-	visibility: visible;
-	pointer-events: auto;
-	transform: translateX(-50%) translateY(0) scale(1);
-	transition:
-		opacity 200ms ease,
-		transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-		visibility 0ms;
-}
-
-.home-mobile-stats-popup__value {
-	font-size: 1.5rem;
-	font-weight: 900;
-	color: var(--deep-text);
-	font-variant-numeric: tabular-nums;
-	line-height: 1.15;
-}
-
-.home-mobile-stats-popup__label {
-	margin-top: 0.2rem;
-	font-size: 0.6875rem;
-	letter-spacing: 0.12em;
-	color: var(--content-meta);
-}
-
-.home-mobile-stats-popup__detail {
-	margin-top: 0.5rem;
-	padding-top: 0.45rem;
-	border-top: 1px solid var(--line-divider);
-	font-size: 0.6875rem;
-	line-height: 1.6;
-	color: var(--content-meta);
-}
-
-/* —— 联系图标按钮 —— */
 
 .home-mobile-social {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: center;
-	gap: 0.9rem;
+	gap: 0.6rem;
+	margin-top: 1.1rem;
 }
 
 .home-mobile-social__btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 2.75rem;
-	height: 2.75rem;
-	border: 0;
+	display: grid;
+	width: 2.6rem;
+	height: 2.6rem;
+	place-items: center;
+	border: 1px solid var(--line-divider);
 	border-radius: 50%;
-	background: transparent;
+	background: var(--card-bg);
 	color: var(--deep-text);
-	font-size: 1.35rem;
-	-webkit-tap-highlight-color: transparent;
+	transition:
+		transform 160ms ease,
+		background-color 160ms ease;
+}
+
+.home-mobile-social__btn:active {
+	transform: scale(0.94);
+}
+
+.home-mobile-social__btn[aria-disabled="true"] {
+	opacity: 0.55;
 }
 
 .home-mobile-social__btn svg {
-	transition: transform 180ms ease;
+	width: 1.2rem;
+	height: 1.2rem;
 }
 
-.home-mobile-social__btn:active svg {
-	transform: scale(0.85);
+/* ---------- 分区标题 ---------- */
+
+.home-mobile-section {
+	padding-top: 1.6rem;
+	border-top: 1px dashed var(--line-divider);
 }
 
-/* ============================================
-   最新文章：横向滑动卡（原生 scroll-snap）
-   有封面 = 图铺满 + 底部渐变压字；无封面 = 描边纸卡
-   ============================================ */
-
-.home-mobile-latest {
-	/* 卡片宽度只在这里定一次：轨道留白、卡片尺寸都用同一支变量，
-	   左右露出的部分才对称，不同屏宽下每张卡也保持同样大小 */
-	--latest-card-width: min(76vw, 18rem);
-	/* 出血到屏幕两侧：卡片能滑到边缘，首张仍与正文对齐 */
-	width: calc(100% + 2.5rem);
-	margin-inline: -1.25rem;
-}
-
-.home-mobile-latest__track {
+.home-mobile-section__head {
 	display: flex;
-	gap: 0.7rem;
-	/* 首尾卡片也能停在正中，且两侧露出量一致 */
-	padding-inline: calc((100% - var(--latest-card-width)) / 2);
-	overflow-x: auto;
-	overflow-y: hidden;
-	overscroll-behavior-x: contain;
-	scroll-snap-type: x mandatory;
-	scrollbar-width: none;
-	-webkit-overflow-scrolling: touch;
+	align-items: baseline;
+	gap: 0.6rem;
+	margin-bottom: 1rem;
 }
 
-.home-mobile-latest__track::-webkit-scrollbar {
-	display: none;
+.home-mobile-section__num {
+	color: var(--content-meta);
+	font-family: var(--font-mono, monospace);
+	font-size: 0.75rem;
+	letter-spacing: 0.12em;
 }
 
-.home-mobile-latest__card {
-	position: relative;
+.home-mobile-section__title {
+	margin: 0;
+	color: var(--deep-text);
+	font-size: 1.125rem;
+	font-weight: 800;
+	letter-spacing: 0.06em;
+}
+
+/* ---------- 精选卡片 ---------- */
+
+.home-mobile-featured {
+	display: grid;
+	gap: 1rem;
+}
+
+.home-mobile-featured__card {
 	display: flex;
 	flex-direction: column;
-	flex: 0 0 auto;
-	width: var(--latest-card-width);
-	aspect-ratio: 4 / 3;
 	overflow: hidden;
-	border-radius: var(--radius-large);
-	/* 每次吸附都把当前卡片停在正中，左右邻卡露出等宽 */
-	scroll-snap-align: center;
-	text-align: left;
+	border: 1px solid var(--deep-text);
+	border-radius: 0.9rem;
+	background: var(--card-bg);
+	color: inherit;
 	text-decoration: none;
-	color: var(--deep-text);
-	-webkit-tap-highlight-color: transparent;
+	transition:
+		transform 180ms ease,
+		box-shadow 180ms ease;
 }
 
-/* —— 有封面 —— */
-
-.home-mobile-latest__card.is-cover {
-	background: var(--card-surface);
-	box-shadow: 0 0.6rem 1.6rem -0.7rem rgb(0 0 0 / 28%);
+.home-mobile-featured__card:active {
+	transform: scale(0.985);
 }
 
-.home-mobile-latest__media {
-	position: absolute;
-	inset: 0;
+.home-mobile-featured__media {
+	display: block;
+	aspect-ratio: 16 / 9;
 	overflow: hidden;
+	background: var(--page-bg);
 }
 
-.home-mobile-latest__media picture,
-.home-mobile-latest__img {
+.home-mobile-featured__img {
 	width: 100%;
 	height: 100%;
-}
-
-.home-mobile-latest__img {
-	display: block;
 	object-fit: cover;
 }
 
-/* 信息层：贴底透明渐变，顶端透到封面，越往下越实 */
-.home-mobile-latest__card.is-cover .home-mobile-latest__body {
-	position: absolute;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-	padding: 2.6rem 0.95rem 0.85rem;
-	background: linear-gradient(
-		to top,
-		rgb(6 7 9 / 82%) 0%,
-		rgb(6 7 9 / 46%) 52%,
-		transparent 100%
-	);
-	color: #fff;
-}
-
-/* —— 无封面：沿用站内描边纸卡 —— */
-
-.home-mobile-latest__card.is-plain {
-	padding: 0.9rem 1rem;
-	border: 2px solid var(--deep-text);
-	background: var(--page-bg);
-	box-sizing: border-box;
-}
-
-.home-mobile-latest__card.is-plain .home-mobile-latest__body {
+.home-mobile-featured__body {
 	display: flex;
 	flex-direction: column;
 	gap: 0.45rem;
-	height: 100%;
-	min-height: 0;
+	padding: 1rem 1.1rem 1.1rem;
 }
 
-/* —— 文字 —— */
+.home-mobile-featured__meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	color: var(--content-meta);
+	font-size: 0.75rem;
+}
+
+.home-mobile-featured__meta span + span::before {
+	margin-right: 0.5rem;
+	content: "·";
+}
+
+.home-mobile-featured__title {
+	color: var(--deep-text);
+	font-size: 1rem;
+	font-weight: 700;
+	line-height: 1.5;
+}
+
+.home-mobile-featured__desc {
+	color: var(--content-meta);
+	font-size: 0.8125rem;
+	line-height: 1.7;
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+/* ---------- 最新列表 ---------- */
+
+.home-mobile-latest {
+	display: grid;
+	gap: 0.2rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.home-mobile-latest__row {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	padding: 0.8rem 0.25rem 0.8rem 1.35rem;
+	border-bottom: 1px dashed var(--line-divider);
+	color: inherit;
+	text-decoration: none;
+	position: relative;
+}
+
+.home-mobile-latest__row::before {
+	position: absolute;
+	top: 1.15rem;
+	left: 0.25rem;
+	width: 0.45rem;
+	height: 0.45rem;
+	border: 1.5px solid var(--deep-text);
+	border-radius: 50%;
+	content: "";
+}
 
 .home-mobile-latest__title {
-	display: -webkit-box;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	font-size: 1rem;
-	font-weight: 800;
-	line-height: 1.4;
+	color: var(--deep-text);
+	font-size: 0.9375rem;
+	font-weight: 600;
+	line-height: 1.5;
 }
 
 .home-mobile-latest__meta {
 	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	font-size: 0.6875rem;
-	line-height: 1.3;
-	letter-spacing: 0.03em;
-}
-
-.home-mobile-latest__category {
-	padding: 0.08rem 0.4rem;
-	border: 1px solid currentColor;
-	border-radius: 999px;
-	opacity: 0.85;
-}
-
-.home-mobile-latest__date {
-	font-variant-numeric: tabular-nums;
-	opacity: 0.8;
-}
-
-.home-mobile-latest__desc {
-	display: -webkit-box;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	margin-top: auto;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	color: var(--content-meta);
 	font-size: 0.75rem;
-	line-height: 1.6;
-	opacity: 0.72;
 }
 
-/* —— 位置圆点 —— */
+/* ---------- 入场动效 ---------- */
 
-.home-mobile-latest__dots {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.32rem;
-	margin-top: 0.8rem;
-}
-
-.home-mobile-latest__dot {
-	width: 0.375rem;
-	height: 0.375rem;
-	border-radius: 999px;
-	background: var(--deep-text);
-	opacity: 0.24;
-	transition:
-		width 260ms cubic-bezier(0.22, 1, 0.36, 1),
-		opacity 220ms ease;
-}
-
-.home-mobile-latest__dot.is-active {
-	width: 1.15rem;
-	opacity: 1;
-}
-
-/* ============================================
-   入场动效（.is-anim 由预绘内联脚本添加；
-   reduced-motion / 桌面端 / JS 失败时不添加，内容直接可见）
-   ============================================ */
-
-/* —— 名字拆字遮罩（逐字上翻进场） —— */
-
-.home-mobile-hero__name-mask {
-	display: inline-block;
-	overflow: hidden;
-	vertical-align: bottom;
-}
-
-.home-mobile-hero__name-char {
-	display: inline-block;
-}
-
-/* —— 入场初始态（GSAP 接管后动画归位） —— */
-
-.home-mobile.is-anim .home-mobile-hero__name-char {
-	transform: translateY(120%);
-}
-
-.home-mobile.is-anim .home-mobile-hero__avatar {
-	clip-path: circle(0%);
-	transform: scale(0.55);
-}
-
-.home-mobile.is-anim .home-mobile-hero__occupation,
-.home-mobile.is-anim .home-mobile-hero__bio {
-	opacity: 0;
-	transform: translateY(26px);
-}
-
-.home-mobile.is-anim .home-mobile-stats-wrap {
-	opacity: 0;
-	transform: translateY(34px);
-}
-
-.home-mobile.is-anim .home-mobile-social__btn {
-	opacity: 0;
-	transform: scale(0.5);
-}
-
-.home-mobile.is-anim .home-mobile-latest {
-	transform: translateY(46px);
-}
-
-.home-mobile.is-anim .home-mobile-latest__card {
-	opacity: 0;
-	transform: scale(0.92);
-}
-
-.home-mobile.is-anim .home-mobile-latest__dots {
-	opacity: 0;
-}
-
-/* —— 降级动画 —— */
-
-@media (prefers-reduced-motion: reduce) {
-	.home-mobile-latest__dot {
-		transition: none;
+@media (prefers-reduced-motion: no-preference) {
+	.home-mobile.is-anim .home-mobile-profile {
+		animation: home-mobile-rise 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
-	.home-mobile-social__btn svg {
-		transition: none;
+	.home-mobile.is-anim .home-mobile-section {
+		animation: home-mobile-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
-	/* 双保险：即便误加 .is-anim 也保证内容可见 */
+	.home-mobile.is-anim .home-mobile-section:nth-of-type(2) {
+		animation-delay: 80ms;
+	}
 
-	.home-mobile.is-anim :is(
-			.home-mobile-hero__name-char,
-			.home-mobile-hero__avatar,
-			.home-mobile-hero__occupation,
-			.home-mobile-hero__bio,
-			.home-mobile-stats-wrap,
-			.home-mobile-social__btn,
-			.home-mobile-latest,
-			.home-mobile-latest__card,
-			.home-mobile-latest__dots
-		) {
+	.home-mobile.is-anim .home-mobile-section:nth-of-type(3) {
+		animation-delay: 140ms;
+	}
+}
+
+@keyframes home-mobile-rise {
+	from {
+		opacity: 0;
+		transform: translateY(1.25rem);
+	}
+	to {
 		opacity: 1;
 		transform: none;
-		clip-path: none;
 	}
 }

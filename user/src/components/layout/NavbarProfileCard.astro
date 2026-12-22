@@ -13,7 +13,8 @@ import { getFallbackFormat, getImageFormats } from "@/utils/image-utils";
 import { url } from "@/utils/url-utils";
 
 const aboutLink = LinkPresets[LinkPreset.About];
-const displayName = homeConfig.displayName || homeConfig.name;
+// 资料卡展示通用名字（首页大标题用 displayName）
+const displayName = homeConfig.name;
 const locale = siteConfig.lang.replace("_", "-");
 
 // 卡片图片解析：src 目录（构建期优化）/ public（"/" 开头）/ 远程 URL，

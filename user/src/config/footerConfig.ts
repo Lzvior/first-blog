@@ -18,12 +18,17 @@ export const footerConfig: FooterConfig = {
 			href: "https://space.bilibili.com/645892937",
 			icon: "fa7-brands:bilibili",
 		},
+		{
+			label: "邮箱",
+			href: "mailto:lzvior@126.com",
+			icon: "mingcute:mail-line",
+		},
 	],
 
 	// 备案信息（icp/police 留空则不显示对应条目）
 	beian: {
-		icp: "",
-		police: "",
+		icp: "豫ICP备2026068159号-1",
+		police: "公安备案号待填写",
 		policeIcon: "/assets/images/备案图标.png",
 		icpUrl: "https://beian.miit.gov.cn/#/Integrated/index",
 		policeUrl: "https://beian.mps.gov.cn/#/query/webSearch?code=44060602003342",

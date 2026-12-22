@@ -68,10 +68,13 @@ const configHue = siteConfig.themeColor.hue;
 
 let pageTitle: string;
 
+// 首页保留完整站名，其余页面统一用「页面名-立于幽的静音所」
+const PAGE_TITLE_SUFFIX = "立于幽的静音所";
+
 if (title === siteConfig.title) {
 	pageTitle = siteConfig.title;
 } else if (title) {
-	pageTitle = `${title} - ${siteConfig.title}`;
+	pageTitle = `${title}-${PAGE_TITLE_SUFFIX}`;
 } else {
 	pageTitle = siteConfig.subtitle
 		? `${siteConfig.title} - ${siteConfig.subtitle}`

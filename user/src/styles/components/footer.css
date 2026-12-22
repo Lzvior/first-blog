@@ -55,6 +55,22 @@
 	min-width: 0;
 }
 
+.site-footer__tagline {
+	margin: 0.9rem 0 0;
+	color: var(--content-meta);
+	font-size: 0.875rem;
+	line-height: 1.7;
+	letter-spacing: 0.04em;
+}
+
+.site-footer__updated {
+	margin: 0.9rem 0 0;
+	color: var(--content-meta);
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+}
+
 .site-footer__signature-art {
 	display: block;
 	width: min(100%, 26rem);

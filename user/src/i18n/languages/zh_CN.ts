@@ -645,7 +645,7 @@ export const zh_CN: Translation = {
 	[Key.postNavBack]: "返回",
 	[Key.archiveMotto]: "时间不曾回头，却把走过的路都留在了这里。",
 	[Key.collectionsMotto]: "好的工具从不喧哗，它只是让你离想做的事更近一点。",
-	[Key.aboutMotto]: "我是谁，大概只能由我写下的那些东西慢慢回答。",
+	[Key.aboutMotto]: "向夜驰骋，不问喧嚣。身沉暮色，心赴归途。",
 	[Key.friendsMotto]: "灯与灯之间隔着夜色，也正因如此才照见了彼此。",
 	[Key.sponsorMotto]: "热爱本身不求回报，但被看见的热爱能走得更远。",
 	[Key.galleryMotto]: "快门落下的那一瞬，时间才第一次有了形状。",
