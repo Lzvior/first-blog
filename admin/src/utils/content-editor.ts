@@ -51,6 +51,14 @@ export function updateListField(
 		2,
 	);
 }
+export function replaceRecordBody(
+	source: string,
+	body: string,
+): string {
+	const { data } = parseRecordSource(source);
+	return `---\n${dump(data, { noRefs: true, lineWidth: -1 })}---\n${body.replace(/^\n+/, "")}`;
+}
+
 export function recordDateInput(value: unknown): string {
 	return value instanceof Date
 		? value.toISOString().slice(0, 10)

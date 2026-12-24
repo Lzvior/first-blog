@@ -43,6 +43,8 @@ const ASIDE_EXIT_START = 0.841;
 const ASIDE_EXIT_END = 0.91;
 const SETTLE_START = 0.91;
 const PHOTO_HANDOFF = 1;
+/** 图片收进小卡后的交叉淡化结束点：画卷底色/边框由隐到明后，过渡层再彻底退出 */
+const HANDOFF_END = 1.08;
 /** 横排文字与图片边缘保持的固定间距（px），图片长高时跟着一起走 */
 const ROW_EDGE_GAP = 20;
 /** 技术栈退场时朝图片方向掉落的距离（px） */
@@ -288,6 +290,7 @@ function setupScenes(
 		photoY: 0,
 		photoWidth: 0,
 		photoHeight: 0,
+		photoRadius: 16,
 		viewportScale: 0,
 		gapY: 0,
 		bandWidth: 0,
@@ -396,6 +399,10 @@ function setupScenes(
 		const photo = first.frame.getBoundingClientRect();
 		sizes.photoWidth = photo.width;
 		sizes.photoHeight = photo.height;
+		const radius = Number.parseFloat(
+			getComputedStyle(first.frame).borderTopLeftRadius,
+		);
+		sizes.photoRadius = Number.isFinite(radius) ? radius : 16;
 		sizes.photoX =
 			bounds.left - stageBounds.left + first.left + photo.width / 2;
 		sizes.photoY =
@@ -420,6 +427,7 @@ function setupScenes(
 		images.filter((image) => !image.hasAttribute("src") || !image.complete),
 	);
 
+	let backdropProgress = 0;
 	/** 把过渡图片裁到指定矩形；图片本身始终按「覆盖该矩形」重新缩放 */
 	const renderPortal = (
 		width: number,
@@ -435,7 +443,11 @@ function setupScenes(
 		const right = clamp(centerX + width / 2, 0, sizes.stageWidth);
 		const top = clamp(centerY - height / 2, 0, sizes.stageHeight);
 		const bottom = clamp(centerY + height / 2, 0, sizes.stageHeight);
-		portal.style.clipPath = `inset(${top}px ${sizes.stageWidth - right}px ${sizes.stageHeight - bottom}px ${left}px)`;
+		const settle = smoothstep(
+			progressBetween(backdropProgress, 0, PHOTO_HANDOFF),
+		);
+		const radius = 18 + (sizes.photoRadius - 18) * settle;
+		portal.style.clipPath = `inset(${top}px ${sizes.stageWidth - right}px ${sizes.stageHeight - bottom}px ${left}px round ${radius}px)`;
 		const { naturalWidth, naturalHeight } = portalImage;
 		if (!naturalWidth || !naturalHeight || sizes.viewportScale <= 0) {
 			portalImage.style.transform = "translate(-50%, -50%)";
@@ -453,18 +465,19 @@ function setupScenes(
 	 * 起点与 hero 收尾时的居中画框完全重合，闭合后立刻沿同一张图缩到首图取景框。
 	 */
 	const renderBackdrop = (progress: number): void => {
+		backdropProgress = progress;
 		// 百叶与遮罩不再使用，保持隐藏
 		renderShutter(entryShutter, 1);
 		renderShutter(glass, 1);
-		backdrop.style.opacity = "1";
+		backdrop.style.opacity = String(
+			1 - smoothstep(progressBetween(progress, 0.72, 1)) * 0.35,
+		);
 		backdrop.style.visibility = "visible";
 
 		const arrive = smoothstep(progressBetween(progress, 0, SETTLE_START));
 		// hero 用 100vw 居中（含滚动条宽），固定舞台的 inset:0 不含滚动条，中心取 innerWidth/2 才能对齐
 		const startX = window.innerWidth / 2;
 		const startY = sizes.stageHeight / 2;
-		// 直接朝横向行记首图的最终落点（左上角取景框）直线缩小；
-		// 不能把 sticky 视口尚未贴顶的偏移加进终点，否则终点会先往下再回弹，路径变成先左下后左上
 		const endX = sizes.photoX;
 		const endY = sizes.photoY;
 		const width =
@@ -475,6 +488,12 @@ function setupScenes(
 		const centerY = startY + (endY - startY) * arrive;
 
 		renderPortal(width, height, centerX, centerY, first.overscan * arrive);
+		// 从隐到明：收缩途中由微暗面纱逐步变清晰明亮，接近小卡时与原图框交叉淡化，不再硬切
+		const clarity = smoothstep(progressBetween(progress, 0, 0.85));
+		portalImage.style.filter = `brightness(${(0.78 + 0.22 * clarity).toFixed(3)})`;
+		portal.style.opacity = String(
+			1 - smoothstep(progressBetween(progress, 0.93, PHOTO_HANDOFF)),
+		);
 		stage.style.setProperty("--home-blinds-image-half", `${width / 2}px`);
 		stage.style.setProperty("--home-blinds-image-height", `${height}px`);
 		stage.style.setProperty("--home-blinds-image-center", `${centerY}px`);
@@ -532,9 +551,8 @@ function setupScenes(
 	const renderJourney = (position: number): void => {
 		const outro = progressBetween(position, OUTRO_START, OUTRO_END);
 		renderPostcard(outro);
-		const appear = smoothstep(
-			progressBetween(position, SETTLE_START, PHOTO_HANDOFF),
-		);
+		// 画卷边框、底色和首卡文字在大图收缩途中逐步显现（从隐到明）
+		const appear = smoothstep(progressBetween(position, 0.18, 0.94));
 		paper.style.opacity = String(appear);
 		if (!appear) {
 			if (first.scene.classList.contains("is-reading")) {
@@ -565,8 +583,7 @@ function setupScenes(
 			sizes.windowHeight,
 			flight,
 		);
-		first.image.style.visibility =
-			position < PHOTO_HANDOFF ? "hidden" : "visible";
+		first.image.style.visibility = position < 0.92 ? "hidden" : "visible";
 		// 首屏的两枚图标错开入场，后面按图标自身的位置框选，避免跟着远处的标题提前显现。
 		const secondEntry = progressBetween(
 			position,
@@ -647,10 +664,12 @@ function setupScenes(
 			return;
 		renderedProgress = position;
 		renderedViewportTop = viewportTop;
-		const showingBackdrop = isInView && position < PHOTO_HANDOFF;
-		stage.style.opacity = showingBackdrop ? "1" : "0";
-		stage.style.visibility = showingBackdrop ? "visible" : "hidden";
-		if (showingBackdrop) renderBackdrop(position);
+		const stageAlpha = isInView
+			? 1 - smoothstep(progressBetween(position, 0.94, HANDOFF_END))
+			: 0;
+		stage.style.opacity = String(stageAlpha);
+		stage.style.visibility = stageAlpha > 0.002 ? "visible" : "hidden";
+		if (isInView && position < HANDOFF_END) renderBackdrop(position);
 		if (!isInView && !wasInView && !force) return;
 		wasInView = isInView;
 
@@ -803,6 +822,8 @@ function setupScenes(
 		track.style.removeProperty("transform");
 		draft.style.removeProperty("transform");
 		first.image.style.removeProperty("visibility");
+		portal.style.removeProperty("opacity");
+		portalImage.style.removeProperty("filter");
 		for (const { scene, print, image, sticker, mark, burn } of scenes) {
 			scene.classList.remove("is-reading");
 			print.style.removeProperty("--reveal");

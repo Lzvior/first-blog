@@ -689,6 +689,9 @@ export type FriendLink = {
 	tags?: string[]; // 标签数组
 	weight: number; // 权重，数字越大排序越靠前
 	enabled: boolean; // 是否启用
+	featured?: boolean; // 推荐友链：金色光晕与星芒卡片
+	image?: string; // 自定义封面截图（用于悬停预览）
+	linkpage?: string; // 对方友链页地址
 };
 
 export type FriendSiteInfo = {

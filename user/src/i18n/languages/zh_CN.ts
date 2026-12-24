@@ -451,6 +451,23 @@ export const zh_CN: Translation = {
 	[Key.avatarSuffix]: "头像",
 	[Key.friendEmptyTitle]: "当前分类没有友链",
 	[Key.friendEmptyHint]: "请选择其他博客类型查看",
+	[Key.friendOnlineApply]: "在线申请友链",
+	[Key.friendFillInfoStep]: "填写申请信息",
+	[Key.friendOnlineStep2Desc]: "直接提交在线表单，信息会进入站长后台审核队列",
+	[Key.friendEmailLabel]: "联系邮箱",
+	[Key.friendMessageLabel]: "留言",
+	[Key.friendMessagePlaceholder]: "例如：已添加本站友链的页面地址",
+	[Key.friendOptionalSuffix]: "（可选）",
+	[Key.friendSubmitApplication]: "提交申请",
+	[Key.friendSubmittingApplication]: "正在提交…",
+	[Key.friendApplicationSubmitted]: "申请已提交！",
+	[Key.friendApplicationReviewHint]:
+		"站长审核通过后会尽快添加你的友链，请耐心等待。",
+	[Key.friendApplyAnother]: "再申请一个站点",
+	[Key.friendCopyTemplate]: "复制模板",
+	[Key.friendPendingZoneTitle]: "暂存区 · 近期偶发无法访问",
+	[Key.friendGraveyardTitle]: "墓碑墙 · 长期失联友链",
+	[Key.friendCloseDialog]: "关闭弹窗",
 
 	// ===== 音乐播放器 =====
 	[Key.playModeList]: "列表循环",

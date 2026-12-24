@@ -10,6 +10,13 @@ import { createLoginLimiter, loginClient } from './login-limiter.mjs';
 import { buildSessionInfo, resolveStorageConfig } from './repo-config.mjs';
 import matter from './safe-matter.mjs';
 import { getSiteSettings, saveSiteSettings } from './site-settings.mjs';
+import { syncServerContentToRemote } from './content-sync.mjs';
+import {
+  deleteFriendApplication,
+  listFriendApplications,
+  reviewFriendApplication,
+} from './friend-apply.mjs';
+import { friendUrlKey } from '../../src/utils/friend-data.mjs';
 import { createWritingStore } from './storage.mjs';
 import {
   assertRequestSize,
@@ -394,10 +401,63 @@ export async function handleWritingRequest(
       return json(buildSessionInfo(env));
     }
 
+    if (route === '/site-settings/sync') {
+      if (request.method !== 'POST') return fail('Method not allowed', 405);
+      const body = (await readJson(request)) || {};
+      const provider = body.provider === 'cnb' ? 'cnb' : 'github';
+      const overrideEnv = { ...env, WRITING_STORAGE_PROVIDER: provider };
+      if (String(body.repo || '').trim()) {
+        if (provider === 'cnb') overrideEnv.CNB_REPO = String(body.repo).trim();
+        else overrideEnv.WRITING_GITHUB_REPO = String(body.repo).trim();
+      }
+      if (String(body.branch || '').trim()) {
+        if (provider === 'cnb') overrideEnv.CNB_BRANCH = String(body.branch).trim();
+        else overrideEnv.WRITING_GITHUB_BRANCH = String(body.branch).trim();
+      }
+      if (String(body.token || '').trim()) {
+        if (provider === 'cnb') overrideEnv.CNB_TOKEN = String(body.token).trim();
+        else overrideEnv.GITHUB_TOKEN = String(body.token).trim();
+      }
+      const ready = requireStorageReady(resolveStorageConfig(overrideEnv));
+      const remoteStore = await createRemoteStore(ready);
+      const result = await syncServerContentToRemote(env, { provider, remoteStore });
+      return json({ ...result, repo: ready.repo, branch: ready.branch });
+    }
+
     if (route === '/site-settings') {
       if (request.method === 'GET') return json(getSiteSettings(env));
       if (request.method === 'POST' || request.method === 'PUT') {
         return json(await saveSiteSettings(env, await readJson(request)));
+      }
+      return fail('Method not allowed', 405);
+    }
+
+    if (route === '/friend-applications') {
+      if (request.method === 'GET') return json(await listFriendApplications(env));
+      if (request.method === 'POST') {
+        const body = await readJson(request);
+        const result = await reviewFriendApplication(env, body, {
+          writeFriends: async (friend) => {
+            const store = isServerStorage(env)
+              ? await createServerStore(env)
+              : await createRepositoryStore(env, requireStorageReady(resolveStorageConfig(env)));
+            const target = 'src/data/friends.json';
+            const current = await store.read(target);
+            let rows = [];
+            if (current) {
+              try { const parsed = JSON.parse(current.source); if (Array.isArray(parsed)) rows = parsed; } catch { /* 交由写入覆盖异常结构 */ }
+            }
+            const key = friendUrlKey(friend.siteurl);
+            if (rows.some(item => friendUrlKey(String(item?.siteurl || '')) === key)) return false;
+            rows.push(friend);
+            await store.write(target, Buffer.from(`${JSON.stringify(rows, null, 2)}\n`), current?.version || null);
+            return true;
+          },
+        });
+        return json(result);
+      }
+      if (request.method === 'DELETE') {
+        return json(await deleteFriendApplication(env, url.searchParams.get('id') || ''));
       }
       return fail('Method not allowed', 405);
     }
@@ -453,11 +513,17 @@ export async function handleWritingRequest(
           if (!current) return null;
           return parsePostMeta(fullPath.slice(POSTS_DIR.length + 1), current.version, current.source);
         });
+        const mirrorRaw = String(env.WRITING_REPO_MIRROR || '').trim().toLowerCase();
+        const mirror = mirrorRaw && !['0', 'none', 'off', 'false'].includes(mirrorRaw) ? mirrorRaw : null;
         return json({
           posts: metas.filter(Boolean).sort((a, b) => String(b.published).localeCompare(String(a.published))),
           mode: 'deployed',
           storage: 'server',
-          mirror: String(env.WRITING_REPO_MIRROR || '') || null,
+          mirror,
+          provider: mirror || cfg.provider,
+          tokenReady: cfg.tokenReady,
+          repo: cfg.repo,
+          branch: cfg.branch,
         });
       }
       const ready = requireStorageReady(cfg);
@@ -488,6 +554,8 @@ export async function handleWritingRequest(
         return json({
           posts,
           mode: 'deployed',
+          storage: 'repo',
+          mirror: null,
           provider: 'cnb',
           repo: ready.repo,
           branch: ready.branch,
@@ -549,6 +617,8 @@ export async function handleWritingRequest(
       return json({
         posts,
         mode: 'deployed',
+        storage: 'repo',
+        mirror: null,
         provider: 'github',
         repo: ready.repo,
         branch,
@@ -635,7 +705,11 @@ export async function handleWritingRequest(
       }
 
       if (isServerStorage(env)) {
-        const store = await createServerStore(env);
+        // 自动同步模式下草稿也只留在服务器本地，发布（非草稿）才推送到平台
+        const isDraftSave = body.draft === true;
+        const store = isDraftSave
+          ? (await createWritingStore({ ...env, WRITING_REPO_MIRROR: 'none' })).store
+          : await createServerStore(env);
         const current = await store.read(`${POSTS_DIR}/${file}`);
         if (isCreate && current) return fail(`File ${file} already exists`, 409);
         if (!isCreate && !current) return fail('文章已删除，请重新读取后合并', 409);
@@ -651,11 +725,15 @@ export async function handleWritingRequest(
         );
         return json({
           ok: true,
+          storage: 'server',
+          draft: isDraftSave,
           file,
           version: saved.version || '',
           commit: saved.commit,
           url: saved.commit?.url || '',
-          ...(saved.mirror ? { mirror: saved.mirror } : {}),
+          ...(saved.mirror
+            ? { mirror: saved.mirror }
+            : isDraftSave ? { mirror: { ok: true, skipped: true, reason: 'draft' } } : {}),
         });
       }
 
@@ -680,6 +758,8 @@ export async function handleWritingRequest(
         );
         return json({
           ok: true,
+          storage: 'repo',
+          draft: body.draft === true,
           file,
           version: saved.version || '',
           commit: saved.commit,
@@ -741,6 +821,8 @@ export async function handleWritingRequest(
       const data = await ghData(put, '提交失败');
       return json({
         ok: true,
+        storage: 'repo',
+        draft: body.draft === true,
         file,
         version: data.content?.sha || '',
         commit: {
@@ -772,6 +854,7 @@ export async function handleWritingRequest(
         const saved = await store.write(`${POSTS_DIR}/${file}`, null, version);
         return json({
           ok: true,
+          storage: 'server',
           commit: saved.commit,
           ...(saved.mirror ? { mirror: saved.mirror } : {}),
         });

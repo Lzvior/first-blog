@@ -1,4 +1,14 @@
+import friendsData from "../data/friends.json";
 import type { FriendLink, FriendsPageConfig } from "../types/config";
+import { footerConfig } from "./footerConfig";
+import { siteConfig } from "./siteConfig";
+
+const siteOrigin = siteConfig.site_url.replace(/\/+$/, "");
+const ownerAvatar = siteConfig.avatar.owner;
+const email =
+	footerConfig.socialLinks
+		.find((link) => link.href?.startsWith("mailto:"))
+		?.href.replace(/^mailto:/, "") || "";
 
 // 友链页面配置
 export const friendsPageConfig: FriendsPageConfig = {
@@ -14,20 +24,21 @@ export const friendsPageConfig: FriendsPageConfig = {
 	// 是否开启随机排序配置，如果开启，就会忽略权重，构建时进行一次随机排序
 	randomizeSort: false,
 
-	// 友链申请链接，填写后会在友链页面显示申请按钮
-	// 使用模板参数直接跳转到友链申请模板
-	applyLink: "https://github.com/Nocticur",
+	// 内置在线申请弹窗：不再跳外部 GitHub Issue；外链入口仍可在此填写（留空则用内置表单）
+	applyLink: "",
 
-	// 本站信息，用于友链申请指南弹窗中的站点信息展示
+	// 本站信息，展示在底部申请区供访客一键复制
 	siteInfo: {
-		name: "",
-		desc: "",
-		url: "",
-		avatar: "",
-		email: "",
+		name: siteConfig.title,
+		desc: siteConfig.description || "",
+		url: siteOrigin + "/",
+		avatar: ownerAvatar.startsWith("http")
+			? ownerAvatar
+			: `${siteOrigin}${ownerAvatar}`,
+		email,
 	},
 
-	// 注意事项，用于友链申请指南弹窗中的注意事项展示
+	// 注意事项，展示在底部全宽卡片中
 	notes: [
 		{
 			title: "互换原则",
@@ -47,13 +58,36 @@ export const friendsPageConfig: FriendsPageConfig = {
 		},
 	],
 
-	// 对话气泡文案，滚动到申请区时逐个弹出并打字机显示
-	// role: "cat" = 喵墩（左侧，作者头像）；"owner" = 站长（右侧，文字头像）
 	chat: [],
 };
 
-// 友链配置
-export const friendsConfig: FriendLink[] = [];
+// 直接读取后台维护的 friends.json（服务器部署时经 contentRootPlugin 指向 CONTENT_ROOT）
+const rows: Array<Record<string, unknown>> = Array.isArray(friendsData)
+	? (friendsData as Array<Record<string, unknown>>)
+	: [];
+
+export const friendsConfig: FriendLink[] = rows
+	.filter(
+		(row) =>
+			row && typeof row.title === "string" && typeof row.siteurl === "string",
+	)
+	.map((row) => ({
+		title: String(row.title),
+		desc: String(row.desc ?? ""),
+		siteurl: String(row.siteurl),
+		imgurl: String(row.imgurl ?? ""),
+		tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
+		weight:
+			typeof row.weight === "number" && Number.isFinite(row.weight)
+				? row.weight
+				: 5,
+		enabled: row.enabled !== false,
+		...(row.featured === true ? { featured: true } : {}),
+		...(typeof row.image === "string" && row.image ? { image: row.image } : {}),
+		...(typeof row.linkpage === "string" && row.linkpage
+			? { linkpage: row.linkpage }
+			: {}),
+	}));
 
 // 获取启用的友链并进行排序
 export const getEnabledFriends = (): FriendLink[] => {
@@ -63,7 +97,6 @@ export const getEnabledFriends = (): FriendLink[] => {
 		return friends.sort(() => Math.random() - 0.5);
 	}
 
-	// 权重降序；同权重时保留配置列表中的原始顺序
 	return friends
 		.map((friend, index) => ({ friend, index }))
 		.sort((a, b) => b.friend.weight - a.friend.weight || a.index - b.index)

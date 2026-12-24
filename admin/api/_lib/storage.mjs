@@ -18,6 +18,15 @@ function prefixedStore(store, prefix) {
     },
     write: (file, bytes, expected, ...rest) =>
       store.write(remoteFile(file), bytes, expected, ...rest),
+    ...(store.writeBatch
+      ? {
+          writeBatch: (entries, message) =>
+            store.writeBatch(
+              entries.map(entry => ({ ...entry, file: remoteFile(entry.file) })),
+              message,
+            ),
+        }
+      : {}),
   };
 }
 

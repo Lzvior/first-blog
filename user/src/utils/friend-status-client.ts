@@ -1,5 +1,5 @@
+import { adminBaseUrl, apiBaseUrl } from "@/config/adminConfig";
 import { isFriendImageUrl } from "./friend-data.mjs";
-import { backendApi } from "@/config/adminConfig";
 import {
 	type FriendStatusReport,
 	friendCheckedTime,
@@ -13,9 +13,16 @@ export function applyFriendStatusReport(
 ): void {
 	for (const card of root.querySelectorAll<HTMLElement>("[data-friend-url]")) {
 		const status = friendStatusFor(report, card.dataset.friendUrl || "");
+		card.dataset.status = status?.status || "unknown";
+		if (status?.screenshotUrl && /^https?:\/\//i.test(status.screenshotUrl)) {
+			card.dataset.friendScreenshot = status.screenshotUrl;
+		}
 		const badge = card.querySelector<HTMLElement>("[data-friend-status]");
 		if (badge) {
-			badge.textContent = friendStatusLabel(status);
+			badge.textContent =
+				typeof status?.latencyMs === "number"
+					? `${Math.round(status.latencyMs)} MS`
+					: friendStatusLabel(status);
 			badge.dataset.status = status?.status || "unknown";
 			badge.title = status?.checkedAt
 				? "最后检测：" + friendCheckedTime(status.checkedAt)
@@ -50,7 +57,8 @@ export async function loadFriendStatuses(
 	fetcher: typeof fetch = fetch,
 ): Promise<void> {
 	try {
-		const response = await fetcher(backendApi("/api/friend-status"), { signal });
+		const base = apiBaseUrl || adminBaseUrl;
+		const response = await fetcher(`${base}/api/friend-status`, { signal });
 		if (!response.ok) return;
 		const report = await response.json();
 		if (signal?.aborted || !Array.isArray(report?.results)) return;

@@ -92,17 +92,21 @@ type Announcement = {
 	items: AnnouncementItem[];
 };
 type ConfigModule = "sidebar" | "announcements";
-type DeployMode = "server" | "server-github" | "github";
+type DeployMode = "server" | "repo-auto" | "repo";
+type RepoProvider = "github" | "cnb";
+type ProviderPublic = { repo: string; branch: string; tokenReady: boolean };
 type SiteSettings = {
 	mode: DeployMode;
 	storageMode: "server" | "repo";
 	mirror: string | null;
-	provider: string;
+	provider: RepoProvider;
 	repo: string;
 	branch: string;
 	tokenReady: boolean;
 	buildEnabled: boolean;
+	providers: Record<RepoProvider, ProviderPublic>;
 };
+type RepoDraftInput = { repo: string; branch: string; token: string };
 const deployModes: Array<{
 	id: DeployMode;
 	title: string;
@@ -111,21 +115,21 @@ const deployModes: Array<{
 }> = [
 	{
 		id: "server",
-		title: "部署到本服务器",
-		badge: "服务器",
-		description: "内容保存在本机服务器，保存后自动重建并上线，不推送 GitHub。",
+		title: "部署到服务器",
+		badge: "推荐",
+		description: "文章和设置全部存放在服务器本地，保存后自动重建前台上线，绝不自动推送远程仓库。",
 	},
 	{
-		id: "server-github",
-		title: "服务器 + GitHub 同步",
-		badge: "双写",
-		description: "内容主存本机服务器，同时镜像提交到 GitHub，并由本机重建上线。",
+		id: "repo-auto",
+		title: "自动同步到平台",
+		badge: "自动同步",
+		description: "保存在服务器本地；发布非草稿文章或保存设置后自动推送到所选平台，本机同时重建上线。",
 	},
 	{
-		id: "github",
-		title: "GitHub 仓库部署",
-		badge: "GitHub",
-		description: "内容直接提交到 GitHub 仓库，由 GitHub Actions 或外部平台构建发布。",
+		id: "repo",
+		title: "仓库部署",
+		badge: "平台构建",
+		description: "直接读写所选平台仓库，由 GitHub 或 CNB 平台自动构建发布，不读写服务器本地数据。",
 	},
 ];
 type ConfigBuffer = {
@@ -202,10 +206,25 @@ let settingsReady = $state(false);
 let settingsBufferKey = "settings";
 let siteSettings = $state<SiteSettings | null>(null);
 let deployBaseline = $state<DeployMode>("server");
+let deployProvider = $state<RepoProvider>("github");
+let deployProviderBaseline = $state<RepoProvider>("github");
+let repoInputs = $state<Record<RepoProvider, RepoDraftInput>>({
+	github: { repo: "", branch: "", token: "" },
+	cnb: { repo: "", branch: "", token: "" },
+});
+let repoInputDirty = $state(false);
 let deploySaving = $state(false);
 let deployMessage = $state("");
+let manualSyncing = $state(false);
+let manualSyncMessage = $state("");
+let manualSyncCommitUrl = $state("");
 const deployDirty = $derived(
-	Boolean(siteSettings && siteSettings.mode !== deployBaseline),
+	Boolean(
+		siteSettings &&
+			(siteSettings.mode !== deployBaseline ||
+				(siteSettings.mode !== "server" && deployProvider !== deployProviderBaseline) ||
+				repoInputDirty),
+	),
 );
 let bufferMessage = $state("");
 let conflictModule = $state<ConfigModule | null>(null);
@@ -349,6 +368,15 @@ async function load(restoreLocal = false) {
 		announcementBackup = "";
 		siteSettings = siteData as SiteSettings;
 		deployBaseline = siteSettings.mode;
+		deployProvider = siteSettings.provider === "cnb" ? "cnb" : "github";
+		deployProviderBaseline = deployProvider;
+		repoInputs = {
+			github: { repo: siteSettings.providers?.github?.repo || "", branch: siteSettings.providers?.github?.branch || "", token: "" },
+			cnb: { repo: siteSettings.providers?.cnb?.repo || "", branch: siteSettings.providers?.cnb?.branch || "", token: "" },
+		};
+		repoInputDirty = false;
+		manualSyncMessage = "";
+		manualSyncCommitUrl = "";
 		deployMessage = "";
 		comparison = null;
 		conflictModule = null;
@@ -639,23 +667,68 @@ async function saveConfig(module: ConfigModule) {
 		loading = false;
 	}
 }
+function applySiteSettingsSnapshot(result: SiteSettings) {
+	siteSettings = result;
+	deployBaseline = result.mode;
+	deployProvider = result.provider === "cnb" ? "cnb" : "github";
+	deployProviderBaseline = deployProvider;
+	repoInputs = {
+		github: { ...repoInputs.github, repo: result.providers?.github?.repo || repoInputs.github.repo, branch: result.providers?.github?.branch || repoInputs.github.branch, token: "" },
+		cnb: { ...repoInputs.cnb, repo: result.providers?.cnb?.repo || repoInputs.cnb.repo, branch: result.providers?.cnb?.branch || repoInputs.cnb.branch, token: "" },
+	};
+	repoInputDirty = false;
+}
+
 async function saveDeployMode() {
 	if (!siteSettings || !deployDirty || deploySaving) return;
 	deploySaving = true;
 	deployMessage = "";
 	message = "";
 	try {
+		const input = repoInputs[deployProvider];
 		const result = (await api("/api/writing/site-settings/", {
 			method: "POST",
-			body: JSON.stringify({ mode: siteSettings.mode }),
+			body: JSON.stringify({
+				mode: siteSettings.mode,
+				provider: deployProvider,
+				repo: input.repo,
+				branch: input.branch,
+				token: input.token,
+			}),
 		})) as SiteSettings;
-		siteSettings = result;
-		deployBaseline = result.mode;
-		deployMessage = "部署方式已保存，后续内容保存与发布将使用新通道。";
+		applySiteSettingsSnapshot(result);
+		deployMessage = "部署方式已保存，后续新建、发布、删除和设置保存都会按新方式执行。";
 	} catch (error) {
 		deployMessage = errorMessage(error);
 	} finally {
 		deploySaving = false;
+	}
+}
+
+async function syncServerToPlatform() {
+	if (manualSyncing) return;
+	manualSyncing = true;
+	manualSyncMessage = "";
+	manualSyncCommitUrl = "";
+	try {
+		const input = repoInputs[deployProvider];
+		const label = deployProvider === "cnb" ? "CNB" : "GitHub";
+		const result = await api("/api/writing/site-settings/sync/", {
+			method: "POST",
+			body: JSON.stringify({
+				provider: deployProvider,
+				repo: input.repo,
+				branch: input.branch,
+				token: input.token,
+			}),
+		});
+		repoInputs[deployProvider].token = "";
+		manualSyncMessage = `已将服务器上的 ${result.count} 个文件一次性同步到 ${label}（${result.repo}），平台收到提交后会自动构建。`;
+		manualSyncCommitUrl = result.commit?.url || "";
+	} catch (error) {
+		manualSyncMessage = errorMessage(error);
+	} finally {
+		manualSyncing = false;
 	}
 }
 async function compareConfig(module = conflictModule) {
@@ -964,7 +1037,7 @@ onMount(() => {
             <div><p class="admin-eyebrow">SITE</p><h2>站点设置</h2><p class="admin-muted">选择部署方式，并管理首页左右侧栏组件。</p></div>
           </div>
           <div class="admin-panel admin-deploy-panel">
-            <div class="admin-panel-heading"><h2>部署方式</h2><span class="admin-hint">保存后立即切换内容保存与发布通道</span></div>
+            <div class="admin-panel-heading"><h2>部署方式</h2><span class="admin-hint">决定文章和设置保存在哪里、如何更新到前台</span></div>
             {#if siteSettings}
               <div class="admin-deploy-options" role="radiogroup" aria-label="部署方式">
                 {#each deployModes as option}
@@ -974,20 +1047,52 @@ onMount(() => {
                   </label>
                 {/each}
               </div>
-              <div class="admin-deploy-meta">
-                <span>内容仓库：{siteSettings.repo || "未配置"}</span>
-                <span>分支：{siteSettings.branch || "默认"}</span>
-                <span>GitHub 凭据：{siteSettings.tokenReady ? "已配置" : "未配置"}</span>
-                <span>本机自动构建：{siteSettings.buildEnabled ? "已启用" : "未启用"}</span>
-              </div>
-              {#if siteSettings.mode !== "server" && !siteSettings.tokenReady}
-                <p class="admin-error">当前未配置 GitHub Token，选择 GitHub 通道后无法保存或同步。</p>
+
+              {#if siteSettings.mode === "server"}
+                <div class="deploy-subbox">
+                  <div class="deploy-subbox-head"><strong>手动同步到远程平台（非自动）</strong><span>只有你点击按钮时才会推送一次，日常保存不会自动同步</span></div>
+                  <div class="deploy-provider-switch" role="group" aria-label="选择同步平台">
+                    <button type="button" class:active={deployProvider === "github"} onclick={() => { deployProvider = "github"; }}>GitHub</button>
+                    <button type="button" class:active={deployProvider === "cnb"} onclick={() => { deployProvider = "cnb"; }}>CNB</button>
+                  </div>
+                  <div class="deploy-fields">
+                    <label>仓库地址<input placeholder="org/repo" bind:value={repoInputs[deployProvider].repo} oninput={() => repoInputDirty = true} /></label>
+                    <label>分支<input placeholder={deployProvider === "cnb" ? "main" : "留空使用默认分支"} bind:value={repoInputs[deployProvider].branch} oninput={() => repoInputDirty = true} /></label>
+                    <label>{deployProvider === "cnb" ? "CNB_TOKEN" : "GITHUB_TOKEN"}<input type="password" autocomplete="off" placeholder={siteSettings.providers?.[deployProvider]?.tokenReady ? "已配置令牌，留空沿用" : "粘贴访问令牌"} bind:value={repoInputs[deployProvider].token} oninput={() => repoInputDirty = true} /></label>
+                  </div>
+                  <div class="admin-deploy-actions">
+                    <button type="button" class="admin-primary" disabled={manualSyncing} onclick={() => void syncServerToPlatform()}><RefreshCw size={14} />{manualSyncing ? "正在同步…" : `同步到 ${deployProvider === "cnb" ? "CNB" : "GitHub"}`}</button>
+                    <span class="admin-hint">推送服务器数据目录中的文章、JSON 配置与上传文件（单次提交，不改动当前部署方式）</span>
+                  </div>
+                  {#if manualSyncMessage}<p class="admin-hint deploy-sync-result" role="status">{manualSyncMessage}{#if manualSyncCommitUrl} <a class="admin-link" href={manualSyncCommitUrl} target="_blank" rel="noopener noreferrer">查看提交</a>{/if}</p>{/if}
+                </div>
+              {:else}
+                <div class="deploy-subbox">
+                  <div class="deploy-subbox-head"><strong>{siteSettings.mode === "repo-auto" ? "自动同步平台" : "部署仓库"}选择</strong><span>{siteSettings.mode === "repo-auto" ? "新建保存为非草稿时、保存设置时自动推送到该平台" : "保存后直接提交到该平台仓库"}</span></div>
+                  <div class="deploy-provider-switch" role="group" aria-label="选择目标平台">
+                    <button type="button" class:active={deployProvider === "github"} onclick={() => { deployProvider = "github"; deployMessage = ""; }}>GitHub</button>
+                    <button type="button" class:active={deployProvider === "cnb"} onclick={() => { deployProvider = "cnb"; deployMessage = ""; }}>CNB</button>
+                  </div>
+                  <div class="deploy-fields">
+                    <label>仓库地址<input placeholder="org/repo" bind:value={repoInputs[deployProvider].repo} oninput={() => repoInputDirty = true} /></label>
+                    <label>分支<input placeholder={deployProvider === "cnb" ? "main" : "留空使用默认分支"} bind:value={repoInputs[deployProvider].branch} oninput={() => repoInputDirty = true} /></label>
+                    <label>{deployProvider === "cnb" ? "CNB_TOKEN" : "GITHUB_TOKEN"}<input type="password" autocomplete="off" placeholder={siteSettings.providers?.[deployProvider]?.tokenReady ? "已配置令牌，留空沿用" : "粘贴访问令牌"} bind:value={repoInputs[deployProvider].token} oninput={() => repoInputDirty = true} /></label>
+                  </div>
+                  {#if !(siteSettings.providers?.[deployProvider]?.tokenReady || repoInputs[deployProvider].token.trim())}
+                    <p class="admin-error">尚未配置 {deployProvider === "cnb" ? "CNB_TOKEN" : "GITHUB_TOKEN"}，保存部署方式前请在上方填写令牌。</p>
+                  {/if}
+                </div>
               {/if}
+
+              <div class="admin-deploy-meta">
+                <span>本机自动构建：{siteSettings.buildEnabled ? "已启用" : "未启用"}</span>
+                <span>当前生效存储：{siteSettings.storageMode === "server" ? "服务器本地" : `${siteSettings.provider === "cnb" ? "CNB" : "GitHub"} 仓库`}</span>
+              </div>
               <div class="admin-deploy-actions">
                 {#if deployDirty}<span class="admin-unsaved">未保存</span>{/if}
                 <button class="admin-primary" disabled={!deployDirty || deploySaving} onclick={() => void saveDeployMode()}>{deploySaving ? "保存中…" : "保存部署方式"}</button>
               </div>
-              {#if deployMessage}<p class="admin-hint" role="status">{deployMessage}</p>{/if}
+              {#if deployMessage}<p class="admin-hint deploy-sync-result" role="status">{deployMessage}</p>{/if}
             {:else}<div class="admin-empty">正在读取站点设置…</div>{/if}
           </div>
           <div class="admin-section-title admin-subsection-title">
@@ -1155,6 +1260,15 @@ onMount(() => {
   .admin-deploy-option strong { display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px }.admin-deploy-option em { font-style:normal;font-size:10px;color:var(--a-accent);border:1px solid var(--a-border);border-radius:99px;padding:2px 7px }
   .admin-deploy-option small { display:block;color:var(--a-muted);font-size:11px;line-height:1.65;margin-top:6px }
   .admin-deploy-meta { display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;color:var(--a-muted);font-size:11px }
+  .deploy-subbox { margin-top:16px;padding:16px;border:1px solid var(--a-border);border-radius:10px;background:var(--a-bg) }
+  .deploy-subbox-head { display:flex;flex-direction:column;gap:4px;margin-bottom:12px }.deploy-subbox-head strong { font-size:13px }.deploy-subbox-head span { font-size:11px;color:var(--a-muted) }
+  .deploy-provider-switch { display:inline-flex;gap:4px;padding:3px;border:1px solid var(--a-border);border-radius:8px;background:var(--a-panel);margin-bottom:12px }
+  .deploy-provider-switch button { border:0;background:transparent;color:var(--a-muted);padding:6px 18px;border-radius:6px;font-size:12px;cursor:pointer }
+  .deploy-provider-switch button.active { background:var(--a-accent);color:#fff;font-weight:600 }
+  .deploy-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px }
+  .deploy-fields label { display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--a-muted) }
+  .deploy-fields input { width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--a-border);border-radius:8px;background:var(--a-input);color:var(--a-text);font-size:13px }
+  .deploy-sync-result { font-size:12px;line-height:1.7;margin-top:10px }
   .admin-deploy-actions { display:flex;align-items:center;gap:10px;margin-top:14px }
   .admin-component-row { justify-content:flex-start }.admin-component-row>span:nth-child(2) { flex:1 }.admin-component-row small { display:block;color:var(--a-muted);font-size:10px;margin-top:3px }
   .admin-drag { color:var(--a-muted) }.admin-order-button { border:1px solid var(--a-border);background:transparent;color:var(--a-muted);border-radius:6px;width:27px;height:27px;display:inline-grid;place-items:center;cursor:pointer }

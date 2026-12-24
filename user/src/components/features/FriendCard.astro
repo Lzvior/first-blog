@@ -7,11 +7,10 @@ interface Props {
 }
 
 const { friend } = Astro.props;
-
-// 头像加载失败时的首字母回退
 const initial = friend.title.trim().charAt(0).toUpperCase() || "?";
+const isFeatured =
+	friend.featured === true || Boolean(friend.tags?.includes("推荐"));
 
-// 地址简化显示为域名，解析失败时回退原始链接
 let hostname = friend.siteurl;
 try {
 	hostname = new URL(friend.siteurl).hostname;
@@ -20,47 +19,42 @@ try {
 }
 ---
 
-{/* 固定高度的槽：卡片悬停时会撑开，槽保证网格行高不动 */}
-<div class="friend-card-slot">
+<div
+	class="fl-card-item"
+	data-friend-card-item
+	data-friend-url={friend.siteurl}
+	data-friend-image={friend.image || ""}
+	data-friend-manual-image={friend.image ? "true" : "false"}
+	data-status="unknown"
+>
 	<a
-		class="friend-card"
+		class:list={["fl-card", { "fl-card--featured": isFeatured }]}
 		href={friend.siteurl}
 		target="_blank"
 		rel="noopener noreferrer"
 	>
-		{/* 右侧渐隐背景：悬停时保持原样，不再参与变形 */}
-		<span class="friend-card__media" data-friend-avatar aria-hidden="true">
-			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
+		<span class="fl-card__glow" aria-hidden="true"></span>
+		<span class="fl-card__latency" data-friend-status>-- MS</span>
+		<span class="fl-card__jump" aria-hidden="true">
+			<Icon name="material-symbols:arrow-outward-rounded" />
 		</span>
 
-		{/* 左侧头像：悬停时从卡片左沿滚进来，把名字挤到右边 */}
-		<span class="friend-card__avatar" data-friend-avatar aria-hidden="true">
-			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
-			<span class="friend-card__avatar-fallback">{initial}</span>
+		<span class="fl-card__avatar" data-friend-avatar>
+			<span class="fl-card__avatar-fallback">{initial}</span>
+			{friend.imgurl && (
+				<img src={friend.imgurl} alt={`${friend.title} 头像`} loading="lazy" decoding="async" data-friend-avatar-img />
+			)}
 		</span>
 
-		{/* 第一层：默认只有名字与地址，悬停时左侧让出头像的位置 */}
-		<span class="friend-card__header">
-			<span class="friend-card__meta">
-				<span class="friend-card__name-row">
-					<strong class="friend-card__name" title={friend.title}>
-						{friend.title}
-					</strong>
-					{/* 跳转箭头：与工具导航的 .tools-card-jump-icon 同一套浮现节奏，
-					    只是贴在名字右侧。它常占位不显形，悬停时不会把名字挤得左右跳 */}
-					<span class="friend-card__jump-icon">
-						<Icon
-							name="material-symbols:arrow-outward-rounded"
-							class="friend-card__jump-glyph"
-						/>
-					</span>
+		<span class="fl-card__body">
+			<span class="fl-card__name" title={friend.title}>{friend.title}</span>
+			<span class="fl-card__host" title={friend.siteurl}>{hostname}</span>
+			{friend.desc && <span class="fl-card__desc">{friend.desc}</span>}
+			{friend.tags && friend.tags.length > 0 && (
+				<span class="fl-card__tags">
+					{friend.tags.map((tag) => <span class="fl-card__tag">{tag}</span>)}
 				</span>
-
-				<span class="friend-card__url" title={friend.siteurl}>{hostname}</span>
-			</span>
+			)}
 		</span>
-
-		{/* 第二层：介绍占满整行（铺到头像下面），悬停时按内容展开，最多 6 行 */}
-		<span class="friend-card__desc">{friend.desc}</span>
 	</a>
 </div>

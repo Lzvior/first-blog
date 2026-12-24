@@ -85,6 +85,28 @@
 	overflow: clip;
 }
 
+/* 四卡出场：与参考录屏底部小字一致，逐卡错峰「淡入 + 上移」。
+   动画用 backwards 填充而非 forwards，播完不占用 transform，避免影响点击展开时的 FLIP。 */
+.home-data-layer[data-guide-motion="1"]:not([data-guide-entered="1"]) .guide-card {
+	opacity: 0;
+	transform: translateY(2.2rem);
+}
+
+.home-data-layer[data-guide-motion="1"][data-guide-entered="1"] .guide-card {
+	animation: home-guide-card-fade-up 760ms cubic-bezier(0.22, 0.61, 0.36, 1) calc(var(--enter-index, 0) * 135ms) backwards;
+}
+
+@keyframes home-guide-card-fade-up {
+	from {
+		opacity: 0;
+		transform: translateY(2.2rem);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
 /* 「地图指南」从左上角大标题降级为仅供辅助技术识别的区域锚点 */
 .home-data-layer__sr-heading {
 	position: absolute;
@@ -1787,6 +1809,11 @@
    隐藏，这里不再重复布局规则 */
 
 @media (prefers-reduced-motion: reduce) {
+	.home-data-layer .guide-card {
+		opacity: 1 !important;
+		transform: none !important;
+		animation: none !important;
+	}
 	/* 笔画直接落定、虚线框到位不流动；重排由 home-guide-controller 跳过 Flip */
 	.home-data-layer .guide-art .g-outline,
 	.home-data-layer .guide-art .g-hatch {

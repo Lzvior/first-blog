@@ -459,6 +459,25 @@ export const ru: Translation = {
 	[Key.avatarSuffix]: " — аватар",
 	[Key.friendEmptyTitle]: "В этой категории нет ссылок",
 	[Key.friendEmptyHint]: "Выберите другой тип блогов",
+	[Key.friendOnlineApply]: "Онлайн-заявка",
+	[Key.friendFillInfoStep]: "Заполните данные сайта",
+	[Key.friendOnlineStep2Desc]:
+		"Отправьте форму ниже — заявка поступит администратору",
+	[Key.friendEmailLabel]: "Контактный email",
+	[Key.friendMessageLabel]: "Сообщение",
+	[Key.friendMessagePlaceholder]:
+		"Например: ссылка на страницу с нашим баннером",
+	[Key.friendOptionalSuffix]: " (необязательно)",
+	[Key.friendSubmitApplication]: "Отправить заявку",
+	[Key.friendSubmittingApplication]: "Отправка…",
+	[Key.friendApplicationSubmitted]: "Заявка отправлена!",
+	[Key.friendApplicationReviewHint]:
+		"После проверки администратором мы добавим ваш сайт.",
+	[Key.friendApplyAnother]: "Отправить ещё одну",
+	[Key.friendCopyTemplate]: "Копировать шаблон",
+	[Key.friendPendingZoneTitle]: "Зона ожидания · временно недоступен",
+	[Key.friendGraveyardTitle]: "Стена памяти · потерянные связи",
+	[Key.friendCloseDialog]: "Закрыть окно",
 
 	// ===== 音乐播放器 =====
 	[Key.playModeList]: "По списку",

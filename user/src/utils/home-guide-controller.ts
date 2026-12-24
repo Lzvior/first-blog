@@ -517,6 +517,7 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 	accordion?.addEventListener("pointerover", onPickOver);
 	accordion?.addEventListener("pointerleave", onPickOut);
 
+	if (!reduced) root.dataset.guideMotion = "1";
 	let observer: IntersectionObserver | null = null;
 	if (reduced) {
 		root.dataset.guideEntered = "1";
@@ -537,6 +538,7 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 	}
 
 	return () => {
+		delete root.dataset.guideMotion;
 		observer?.disconnect();
 		stopStatCycle();
 		stopDeckCycle();

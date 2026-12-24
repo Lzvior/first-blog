@@ -1,8 +1,9 @@
 ---
 import Comment from "@components/comment/index.astro";
 import Icon from "@components/common/Icon.astro";
+import FriendApplyDialog from "@components/features/FriendApplyDialog.astro";
+import FriendApplySection from "@components/features/FriendApplySection.astro";
 import FriendCard from "@components/features/FriendCard.astro";
-import FriendChat from "@components/features/FriendChat.astro";
 import PageTitle from "@/components/common/PageTitle.astro";
 import {
 	commentConfig,
@@ -13,285 +14,92 @@ import {
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
-import "@/styles/pages/friends.css";
+import "@/styles/pages/friends-links.css";
 
-// 检查页面是否启用
 if (!siteConfig.pages.friends) {
 	return Astro.redirect("/404/");
 }
 
-// 检查评论系统是否启用
 const isCommentEnabled =
 	commentConfig?.type &&
 	commentConfig.type !== "none" &&
 	friendsPageConfig.showComment !== false;
 
-// 使用配置文件中的友链数据，按权重排序
+// 统一一张网格展示（权重降序），不再手风琴折叠，贴合图5 卡片墙样式
 const items = getEnabledFriends();
-
-// 按 tags 分组（与原 tabs 一致的排序规则），无标签的归入未分类
-const groupMap = new Map<string, typeof items>();
-for (const friend of items) {
-	const tags = friend.tags?.length ? friend.tags : [null];
-	for (const tag of tags) {
-		const key = tag ?? "__uncategorized__";
-		const list = groupMap.get(key) ?? [];
-		list.push(friend);
-		groupMap.set(key, list);
-	}
-}
-/* 分组置顶顺序：人工精选的「Favorites」排最前，其余分组按码位序跟在后面。
-   用码位序而不是 localeCompare —— 后者不带 locale 时按运行时的默认语言做拼音排序：
-   本机 Node 是 zh-CN，"Blog" 会排到中文分组之后；CI 是 en-US，"Blog" 又排到最前。
-   同一份配置两个环境两种顺序，码位序不依赖 ICU 数据与系统语言，哪儿都一致 */
-const GROUP_ORDER = ["Favorites"];
-const groupRank = (label: string): number => {
-	const index = GROUP_ORDER.indexOf(label);
-	return index === -1 ? GROUP_ORDER.length : index;
-};
-
-const groups = [...groupMap.entries()]
-	.map(([key, list]) => ({
-		label: key === "__uncategorized__" ? i18n(I18nKey.uncategorized) : key,
-		items: list,
-	}))
-	.sort(
-		(a, b) =>
-			groupRank(a.label) - groupRank(b.label) ||
-			(a.label < b.label ? -1 : a.label > b.label ? 1 : 0),
-	);
-
-const chatMessages = friendsPageConfig.chat ?? [];
-
-// 页面标题和描述（描述仅用于 SEO meta，不再在页面内显示）
 const title = friendsPageConfig.title || i18n(I18nKey.friends);
 const description =
 	friendsPageConfig.description || i18n(I18nKey.friendsDescription);
 ---
 
 <MainGridLayout title={title} description={description} hasOwnH1={true}>
-  <div class="flex w-full rounded-(--radius-large) relative min-h-32">
-    <div class="card-base z-10 px-4 sm:px-6 lg:px-9 py-6 relative w-full">
-      <!-- 页面标题 -->
-      <div class="mb-8">
-        <PageTitle
-          title={title}
-          eyebrow="Friends"
-          description={i18n(I18nKey.friendsMotto)}
-          variant="stacked"
-        />
-      </div>
+	<div class="flex w-full rounded-(--radius-large) relative min-h-32" data-friends-page>
+		<div class="card-base z-10 px-4 sm:px-6 lg:px-9 py-6 relative w-full">
+			<div class="fl-page-head">
+				<PageTitle
+					title={title}
+					eyebrow="Friends"
+					description={i18n(I18nKey.friendsMotto)}
+					variant="stacked"
+				/>
+				<button type="button" class="fl-apply-trigger" data-open-friend-apply>
+					<Icon name="material-symbols:edit-square-outline" aria-hidden="true" />
+					{i18n(I18nKey.applyFriendLink)}
+				</button>
+			</div>
 
-      <!-- 折叠分类列表 -->
-      {groups.length > 0 ? (
-        <div class="friend-accordion-list">
-          {groups.map((group) => (
-            <section
-              class="friend-accordion"
-              data-friend-accordion
-              data-open="true"
-            >
-              <button
-                type="button"
-                class="friend-accordion-header"
-                aria-expanded={true}
-              >
-                <div class="friend-accordion-title-wrap">
-                  <span class="friend-accordion-title">{group.label}</span>
-                </div>
-                <span class="friend-accordion-count">{group.items.length}</span>
-                <Icon
-                  name="material-symbols:keyboard-arrow-down-rounded"
-                  class="friend-accordion-arrow"
-                />
-              </button>
-              <div class="friend-accordion-body">
-                <div class="friend-accordion-body-inner">
-                  <div class="friend-card-grid">
-                    {group.items.map((friend) => (
-                      <FriendCard friend={friend} />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </section>
-          ))}
-        </div>
-      ) : (
-        <div class="text-center py-16">
-          <Icon
-            name="material-symbols:link-off-rounded"
-            class="text-5xl text-neutral-300 dark:text-neutral-600 mb-4"
-          />
-          <p class="text-neutral-500 dark:text-neutral-400">
-            {i18n(I18nKey.friendEmptyTitle)}
-          </p>
-          <p class="text-sm text-neutral-400 dark:text-neutral-500 mt-1">
-            {i18n(I18nKey.friendEmptyHint)}
-          </p>
-        </div>
-      )}
+			{items.length > 0 ? (
+				<div class="fl-grid" data-friend-main-grid>
+					{items.map((friend) => <FriendCard friend={friend} />)}
+				</div>
+			) : (
+				<div class="text-center py-14">
+					<Icon
+						name="material-symbols:link-off-rounded"
+						class="text-5xl text-neutral-300 dark:text-neutral-600 mb-4"
+					/>
+					<p class="text-neutral-500 dark:text-neutral-400">{i18n(I18nKey.friendEmptyTitle)}</p>
+					<p class="text-sm text-neutral-400 dark:text-neutral-500 mt-1">{i18n(I18nKey.friendEmptyHint)}</p>
+				</div>
+			)}
 
-      <!-- 对话气泡 + 友链规则/本站信息 -->
-      <FriendChat messages={chatMessages} />
+			<!-- 死链检测降级分区：进入过 1～6 次失败进暂存区，7 次以上进墓碑墙（JS 按状态报告移动卡片） -->
+			<section class="fl-zone" data-friend-pending-zone hidden>
+				<h2>{i18n(I18nKey.friendPendingZoneTitle)}</h2>
+				<div class="fl-grid" data-zone-grid></div>
+			</section>
+			<section class="fl-zone" data-friend-graveyard-zone hidden>
+				<h2>{i18n(I18nKey.friendGraveyardTitle)}</h2>
+				<div class="fl-grid" data-zone-grid></div>
+			</section>
 
-      <!-- 手风琴展开/收起：纯 CSS 高度过渡，JS 仅切换状态 -->
-      <!-- 以下两个脚本必须放在 MainGridLayout 内部（#swup-container 中），否则 swup 导航到本页时脚本不会执行 -->
-      <script is:inline>
-        (function () {
-          if (window.__friendsAccordionReady) return;
-          window.__friendsAccordionReady = true;
+			<FriendApplySection />
+			<FriendApplyDialog />
 
-          document.addEventListener("click", function (e) {
-            var header = e.target.closest(".friend-accordion-header");
-            if (!header) return;
-            var accordion = header.closest("[data-friend-accordion]");
-            if (!accordion) return;
-            var open = accordion.hasAttribute("data-open");
-            if (open) {
-              accordion.removeAttribute("data-open");
-            } else {
-              accordion.setAttribute("data-open", "");
-            }
-            header.setAttribute("aria-expanded", open ? "false" : "true");
-            // 只在高度动画期间裁切面板：平时放开，悬停撑开的卡片才能浮到下一组上面
-            accordion.setAttribute("data-animating", "");
-            clearTimeout(accordion.__friendAnimTimer);
-            accordion.__friendAnimTimer = setTimeout(function () {
-              accordion.removeAttribute("data-animating");
-            }, 560);
-          });
-        })();
-      </script>
+			<script>
+				import { bootFriendsPage } from "@/utils/friend-page-controller";
+				import { definePageIsland } from "@/utils/swup-lifecycle";
 
-      <!-- 头像失败回退首字母；描述在卡片撑开后打字机逐字写入 -->
-      <script>
-      import { definePageIsland } from "@/utils/swup-lifecycle";
+				let cleanup: (() => void) | undefined;
+				definePageIsland({
+					name: "friends:links-page",
+					match: () => Boolean(document.querySelector("[data-friends-page]")),
+					mount: () => {
+						cleanup?.();
+						cleanup = bootFriendsPage();
+					},
+					unmount: () => {
+						cleanup?.();
+						cleanup = undefined;
+					},
+				});
+			</script>
+		</div>
+	</div>
 
-      const descDelays = new WeakMap<HTMLElement, number>();
-      const descTimers = new WeakMap<HTMLElement, number>();
-      const descCollapseTimers = new WeakMap<HTMLElement, number>();
-      const descFullText = new WeakMap<HTMLElement, string>();
-
-      function initFriendAvatars(): void {
-        document
-          .querySelectorAll<HTMLElement>("[data-friend-avatar]")
-          .forEach((box) => {
-            if (box.dataset.avatarBound === "true") return;
-            box.dataset.avatarBound = "true";
-
-            const img = box.querySelector("img");
-            if (!img) return;
-
-            const markError = (): void => box.classList.add("is-error");
-            const clearError = (): void => box.classList.remove("is-error");
-
-            if (img.complete && img.naturalWidth === 0) markError();
-            img.addEventListener("error", markError, { once: true });
-            img.addEventListener("load", clearError, { once: true });
-          });
-      }
-
-      // 取消打字并还原整句。悬停来回切换时不留下半句文案
-      function resetDesc(desc: HTMLElement): void {
-        window.clearTimeout(descDelays.get(desc));
-        window.clearTimeout(descTimers.get(desc));
-        window.clearTimeout(descCollapseTimers.get(desc));
-        desc.classList.remove("is-typing");
-
-        const full = descFullText.get(desc);
-        if (full !== undefined) desc.textContent = full;
-
-        // 退场：让多行盒子的 max-height 从 9em 平滑收到一行，收完再撤掉内联限制
-        desc.style.removeProperty("transition");
-        desc.style.maxHeight = "1.5em";
-        descCollapseTimers.set(
-          desc,
-          window.setTimeout(() => {
-            desc.style.removeProperty("max-height");
-            desc.style.removeProperty("-webkit-line-clamp");
-          }, 260),
-        );
-      }
-
-      function initFriendDescTyping(): void {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-        document
-          .querySelectorAll<HTMLElement>(".friend-card__desc")
-          .forEach((desc) => {
-            if (desc.dataset.typingBound === "true") return;
-            desc.dataset.typingBound = "true";
-
-            const card = desc.closest<HTMLElement>(".friend-card");
-            if (!card) return;
-
-            const full = desc.textContent ?? "";
-            descFullText.set(desc, full);
-            if (!full) return;
-
-            // 只有 JS 接管后才在展开期间隐藏文字；无 JS 时描述照常显示
-            card.classList.add("is-typing-ready");
-
-            card.addEventListener("pointerenter", () => {
-              // 快速来回悬停时清掉上一次未完成的收起 / 打字
-              window.clearTimeout(descCollapseTimers.get(desc));
-              window.clearTimeout(descDelays.get(desc));
-              window.clearTimeout(descTimers.get(desc));
-              desc.style.removeProperty("max-height");
-              desc.style.removeProperty("-webkit-line-clamp");
-              desc.style.removeProperty("transition");
-
-              // 卡片放大阶段描述始终只有一行；定住后再打字，多行随文字逐字长出来
-              const delay = window.setTimeout(() => {
-                desc.style.setProperty("transition", "none");
-                desc.style.setProperty("-webkit-line-clamp", "6");
-                desc.style.setProperty("max-height", "9em");
-                desc.classList.add("is-typing");
-                // CSS 的 min-height 会守住这一行，清空文字时卡片不会塌下去
-                desc.textContent = "";
-                let index = 0;
-                const step = (): void => {
-                  index += 1;
-                  desc.textContent = full.slice(0, index);
-                  if (index < full.length) {
-                    descTimers.set(desc, window.setTimeout(step, 10));
-                  } else {
-                    // 打完恢复正常过渡，多行高度留到退场时收回
-                    desc.style.removeProperty("transition");
-                  }
-                };
-                step();
-              }, 580);
-              descDelays.set(desc, delay);
-            });
-
-            card.addEventListener("pointerleave", () => resetDesc(desc));
-          });
-      }
-
-      definePageIsland({
-        name: "friends:media",
-        // 登记会跨导航留存在运行时登记表里，match 保证只在友链页挂载
-        match: () => !!document.querySelector("[data-friend-avatar]"),
-        mount: () => {
-          initFriendAvatars();
-          initFriendDescTyping();
-        },
-        unmount: () => {
-          document
-            .querySelectorAll<HTMLElement>(".friend-card__desc")
-            .forEach(resetDesc);
-        },
-      });
-      </script>
-    </div>
-  </div>
-
-  <!-- 评论区 -->
-  {isCommentEnabled && (
-    <div class="mt-4">
-      <Comment customPath="/friends/" title={title} />
-    </div>
-  )}
+	{isCommentEnabled && (
+		<div class="mt-4">
+			<Comment customPath="/friends/" title={title} />
+		</div>
+	)}
 </MainGridLayout>

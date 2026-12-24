@@ -37,9 +37,9 @@ export function backendApi(path: string): string {
 	return apiBaseUrl ? `${apiBaseUrl}${normalized}` : normalized;
 }
 
-/** 后台管理界面入口（如 https://admin.mourn.top/admin/） */
+/** 后台管理界面入口（默认 https://admin.mourn.top/，根路径直接访问） */
 export function adminUrl(path = ""): string {
 	const base = adminBaseUrl || "";
-	const suffix = path ? (path.startsWith("/") ? path : `/${path}`) : "/admin/";
+	const suffix = path ? (path.startsWith("/") ? path : `/${path}`) : "/";
 	return `${base}${suffix}`;
 }

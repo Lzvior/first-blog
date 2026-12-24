@@ -1,11 +1,11 @@
 /**
  * 独立后台 Node 运行时：
- *   - /admin/ 与 /          → 静态托管构建产物（dist/）
+ *   - /                     → 静态托管构建产物（dist/，含 SPA 回退）
  *   - /api/writing/*        → 内容管理 API（同 Vercel/Cloudflare/EdgeOne 函数的 Web 契约）
  *   - /api/friend-status   → 友链状态公开接口（只读）
  *   - /healthz             → 部署探活
  *
- * 部署形态：systemd 服务监听 127.0.0.1:8788，nginx 反代 /admin/ 与 /api/。
+ * 部署形态：systemd 服务监听 127.0.0.1:8788，nginx 将 admin.mourn.top 整站反代到该端口。
  * 协议/host 以 x-forwarded-proto / x-forwarded-host 为准（nginx 已配置），
  * 保证 requireSameOrigin 在 TLS 终结后的站点域上校验正确。
  */
@@ -23,6 +23,8 @@ import { MAX_REQUEST_BYTES } from './api/_lib/writing-session.mjs';
 import { createContentBuild } from './api/_lib/content-build.mjs';
 import { createSitePublisher } from './api/_lib/site-publisher.mjs';
 import { loadSiteSettings } from './api/_lib/site-settings.mjs';
+import { submitFriendApplication } from './api/_lib/friend-apply.mjs';
+import { createLocalStore } from './api/_lib/content-management.mjs';
 import { cookieSession, verifySession } from './api/_lib/writing-session.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -139,9 +141,8 @@ async function sendWebResponse(res, response) {
 const friendService = createFriendStatusService({ env: process.env });
 
 async function serveStatic(res, pathname) {
-  // /admin/... 与 /... 都映射到 UI 根目录（vite base 为 /admin/）
-  const clean = pathname === '/admin' ? '/admin/' : pathname;
-  const relative = clean.startsWith('/admin/') ? clean.slice('/admin/'.length) : clean.replace(/^\//, '');
+  // 独立域名根路径部署：所有非 /api 路径都映射到 UI 根目录
+  const relative = pathname.replace(/^\/+/, '');
   let target = relative === '' || relative === 'index.html'
     ? path.join(UI_DIR, 'index.html')
     : path.normalize(path.join(UI_DIR, relative));
@@ -154,7 +155,7 @@ async function serveStatic(res, pathname) {
     const info = await stat(target);
     if (!info.isFile()) target = path.join(UI_DIR, 'index.html');
   } catch {
-    target = path.join(UI_DIR, 'index.html'); // SPA 回退：/admin/#writing 等路由
+    target = path.join(UI_DIR, 'index.html'); // SPA 回退：/#writing 等路由
   }
   const data = await readFile(target);
   const ext = path.extname(target).toLowerCase();
@@ -196,7 +197,7 @@ const server = http.createServer(async (req, res) => {
       const contentChanged =
         response.ok &&
         !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-        !/^\/api\/writing\/(auth|logout|site-settings)\/?$/.test(url.pathname);
+        !/^\/api\/writing\/(auth|logout|site-settings)(\/|$)/.test(url.pathname);
       const serverStorage =
         String(process.env.WRITING_STORAGE_MODE || '').trim().toLowerCase() === 'server';
       if (siteBuild && contentChanged && serverStorage) {
@@ -241,24 +242,63 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ...result, status: siteBuild.status() }));
       return;
     }
+    const corsOrigin = String(process.env.PUBLIC_ALLOWED_ORIGIN || '*').trim() || '*';
+    if (url.pathname === '/api/public/friend-apply' || url.pathname === '/api/public/friend-apply/') {
+      const cors = {
+        'Access-Control-Allow-Origin': corsOrigin,
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Accept',
+      };
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors);
+        res.end();
+        return;
+      }
+      if (req.method !== 'POST') {
+        res.writeHead(405, { ...cors, 'Content-Type': 'application/json; charset=utf-8', Allow: 'POST, OPTIONS' });
+        res.end(JSON.stringify({ error: '此接口仅支持 POST' }));
+        return;
+      }
+      try {
+        const raw = await readBody(req);
+        const webRequest = toWebRequest(req, raw);
+        const result = await submitFriendApplication(webRequest, process.env, {
+          readFriends: async () => {
+            const root = String(process.env.WRITING_SERVER_ROOT || process.env.CONTENT_ROOT || '').trim();
+            if (!root) return [];
+            const current = await createLocalStore(root).read('src/data/friends.json');
+            if (!current) return [];
+            const parsed = JSON.parse(current.source);
+            return Array.isArray(parsed) ? parsed : [];
+          },
+        });
+        res.writeHead(201, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(result));
+      } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 500;
+        res.writeHead(status, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ error: error?.message || '提交失败，请稍后重试' }));
+      }
+      return;
+    }
     if (url.pathname === '/api/friend-status' || url.pathname === '/api/friend-status/') {
+      const cors = { 'Access-Control-Allow-Origin': corsOrigin, 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors);
+        res.end();
+        return;
+      }
       if (req.method !== 'GET') {
-        res.statusCode = 405;
-        res.setHeader('Allow', 'GET');
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.writeHead(405, { ...cors, Allow: 'GET', 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: '此接口仅支持 GET' }));
         return;
       }
       try {
         const report = await friendService.read();
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', FRIEND_STATUS_CACHE_CONTROL);
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': FRIEND_STATUS_CACHE_CONTROL });
         res.end(JSON.stringify(report));
       } catch {
-        res.statusCode = 503;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
+        res.writeHead(503, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ error: '友链检测结果暂不可用，请稍后重试' }));
       }
       return;

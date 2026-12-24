@@ -453,6 +453,23 @@ export const zh_TW: Translation = {
 	[Key.avatarSuffix]: "頭像",
 	[Key.friendEmptyTitle]: "目前分類沒有友鏈",
 	[Key.friendEmptyHint]: "請選擇其他部落格類型查看",
+	[Key.friendOnlineApply]: "在線申請友鏈",
+	[Key.friendFillInfoStep]: "填寫申請資訊",
+	[Key.friendOnlineStep2Desc]: "直接提交在線表單，資訊會進入站長後台審核佇列",
+	[Key.friendEmailLabel]: "聯絡信箱",
+	[Key.friendMessageLabel]: "留言",
+	[Key.friendMessagePlaceholder]: "例如：已新增本站友鏈的頁面網址",
+	[Key.friendOptionalSuffix]: "（可選）",
+	[Key.friendSubmitApplication]: "提交申請",
+	[Key.friendSubmittingApplication]: "正在提交…",
+	[Key.friendApplicationSubmitted]: "申請已提交！",
+	[Key.friendApplicationReviewHint]:
+		"站長審核通過後會盡快新增你的友鏈，請耐心等待。",
+	[Key.friendApplyAnother]: "再申請一個網站",
+	[Key.friendCopyTemplate]: "複製模板",
+	[Key.friendPendingZoneTitle]: "暫存區 · 近期偶發無法存取",
+	[Key.friendGraveyardTitle]: "墓碑牆 · 長期失聯友鏈",
+	[Key.friendCloseDialog]: "關閉彈窗",
 
 	// ===== 音乐播放器 =====
 	[Key.playModeList]: "列表循環",

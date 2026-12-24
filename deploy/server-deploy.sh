@@ -39,6 +39,7 @@ mv /opt/blog/user /opt/blog/user.prev 2>/dev/null || true
 mv /opt/blog/admin /opt/blog/admin.prev 2>/dev/null || true
 mv /opt/blog/user.next /opt/blog/user
 mv /opt/blog/admin.next /opt/blog/admin
+chown blog-admin:blog-admin /opt/blog
 chown -R blog-admin:blog-admin /opt/blog/user /opt/blog/admin
 
 echo '=== 5. 目录与权限（nginx 需要 o+rx） ==='
@@ -56,7 +57,7 @@ systemctl is-active blog-admin
 echo '=== 7. 健康检查 ==='
 curl -fsS http://127.0.0.1:8788/healthz && echo
 curl -s -o /dev/null -w 'front=%{http_code}\n' http://127.0.0.1/
-curl -s -o /dev/null -w 'admin=%{http_code}\n' -H 'Host: admin.mourn.top' http://127.0.0.1/admin/
+curl -s -o /dev/null -w 'admin=%{http_code}\n' -H 'Host: admin.mourn.top' http://127.0.0.1/
 
 echo '=== 8. 清理上一版代码 ==='
 rm -rf /opt/blog/user.prev /opt/blog/admin.prev

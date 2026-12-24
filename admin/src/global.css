@@ -10,25 +10,73 @@
 
 :root {
 	--primary: oklch(0.3 0 0);
-	--page-bg: oklch(1 0 0);
-	--card-bg: transparent;
-	--deep-text: oklch(0.1 0 0);
-	--content-meta: oklch(0.45 0 0);
-	--line-color: oklch(0.85 0 0);
+	--page-bg: #f4f6f9;
+	--card-bg: #ffffff;
+	--deep-text: #1b2430;
+	--content-meta: #647184;
+	--line-color: #dbe1e8;
+	--line-divider: #dbe1e8;
+	--btn-regular-bg: #edf1f6;
+	--btn-regular-bg-hover: #e1e8f1;
+	--btn-content: #1b2430;
+	--btn-plain-bg-hover: #e8edf4;
 }
 
 :root.dark {
-	--primary: #dadada;
-	--page-bg: #101010;
-	--card-bg: transparent;
-	--deep-text: #dadada;
-	--content-meta: #999999;
-	--line-color: #2e2e2e;
+	--primary: #88bbee;
+	--page-bg: #101216;
+	--card-bg: #191c22;
+	--deep-text: #eceff4;
+	--content-meta: #9aa4b2;
+	--line-color: #2b3038;
+	--line-divider: #2b3038;
+	--btn-regular-bg: #262b35;
+	--btn-regular-bg-hover: #303745;
+	--btn-content: #eceff4;
+	--btn-plain-bg-hover: #252a34;
 }
 
 html,
 body {
 	margin: 0;
 	min-height: 100%;
-	background: #101216;
+	background: var(--page-bg);
+	color: var(--deep-text);
+}
+
+.card-base {
+	background: var(--card-bg);
+	border: 1px solid var(--line-color);
+	border-radius: 0.85rem;
+}
+
+.btn-regular,
+.btn-plain {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	border-radius: 0.6rem;
+	font-size: 0.875rem;
+	transition: background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+.btn-regular {
+	background: var(--btn-regular-bg);
+	color: var(--btn-content);
+	border: 1px solid transparent;
+}
+
+.btn-regular:hover:not(:disabled) {
+	background: var(--btn-regular-bg-hover);
+}
+
+.btn-plain {
+	background: transparent;
+	color: var(--deep-text);
+	border: 1px solid var(--line-color);
+}
+
+.btn-plain:hover:not(:disabled) {
+	background: var(--btn-plain-bg-hover);
 }

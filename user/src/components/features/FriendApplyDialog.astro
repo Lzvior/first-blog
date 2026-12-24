@@ -1,0 +1,97 @@
+---
+import Icon from "@components/common/Icon.astro";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+---
+
+<div class="fl-modal" data-friend-apply-modal hidden role="dialog" aria-modal="true" aria-labelledby="fl-modal-title">
+	<div class="fl-modal__backdrop" data-close-friend-apply></div>
+	<div class="fl-modal__panel">
+		<header class="fl-modal__head">
+			<h2 id="fl-modal-title">{i18n(I18nKey.applyFriendLink)}</h2>
+			<button type="button" class="fl-modal__close" data-close-friend-apply aria-label={i18n(I18nKey.friendCloseDialog)}>
+				<Icon name="material-symbols:close-rounded" aria-hidden="true" />
+			</button>
+		</header>
+
+		<div class="fl-modal__body">
+			<div class="fl-mstep">
+				<div class="fl-mstep__rail"><span class="fl-mstep__num">1</span><span class="fl-mstep__line"></span></div>
+				<div class="fl-mstep__content">
+					<strong>{i18n(I18nKey.applyStep1Title)}</strong>
+					<p>{i18n(I18nKey.applyStep1Desc)}</p>
+				</div>
+			</div>
+
+			<div class="fl-mstep">
+				<div class="fl-mstep__rail"><span class="fl-mstep__num">2</span><span class="fl-mstep__line"></span></div>
+				<div class="fl-mstep__content">
+					<strong>{i18n(I18nKey.friendFillInfoStep)}</strong>
+					<form
+						class="fl-form"
+						id="friend-apply-form"
+					data-friend-apply-form
+					data-label-submit={i18n(I18nKey.friendSubmitApplication)}
+					data-label-submitting={i18n(I18nKey.friendSubmittingApplication)}
+					data-msg-required="请填写站点名称、站点描述和站点链接"
+						data-msg-url="请输入有效的 HTTP(S) 站点链接"
+						data-msg-email="联系邮箱格式不正确"
+						data-msg-network="网络异常，提交未成功，请稍后重试"
+					>
+						<div class="fl-hp" aria-hidden="true">
+							<label>请勿填写此项<input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+						</div>
+						<label class="fl-field">
+							<span>{i18n(I18nKey.siteNameLabel)} <em>*</em></span>
+							<input type="text" name="title" required maxlength="80" placeholder="您的站点名称" />
+						</label>
+						<label class="fl-field">
+							<span>{i18n(I18nKey.siteDescLabel)} <em>*</em></span>
+							<input type="text" name="desc" required maxlength="200" placeholder="一句话介绍您的博客" />
+						</label>
+						<label class="fl-field">
+							<span>{i18n(I18nKey.siteUrlLabel)} <em>*</em></span>
+							<input type="url" name="siteurl" required maxlength="500" placeholder="https://example.com" />
+						</label>
+						<label class="fl-field">
+							<span>{i18n(I18nKey.siteAvatarLabel)}{i18n(I18nKey.friendOptionalSuffix)}</span>
+							<input type="url" name="imgurl" maxlength="500" placeholder="https://example.com/avatar.png" />
+						</label>
+						<label class="fl-field">
+							<span>{i18n(I18nKey.friendEmailLabel)}{i18n(I18nKey.friendOptionalSuffix)}</span>
+							<input type="email" name="email" maxlength="120" placeholder="方便站长必要时联系您" />
+						</label>
+						<label class="fl-field">
+							<span>{i18n(I18nKey.friendMessageLabel)}{i18n(I18nKey.friendOptionalSuffix)}</span>
+							<textarea name="message" rows="3" maxlength="500" placeholder={i18n(I18nKey.friendMessagePlaceholder)}></textarea>
+						</label>
+
+						<p class="fl-form-error" data-friend-apply-error hidden role="alert"></p>
+						<button type="submit" class="fl-submit-btn">
+							<Icon name="material-symbols:send-outline-rounded" aria-hidden="true" />
+							<span data-submit-label>{i18n(I18nKey.friendSubmitApplication)}</span>
+						</button>
+					</form>
+
+					<div class="fl-success" data-friend-apply-success hidden>
+						<svg class="fl-success__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<circle cx="12" cy="12" r="10" />
+							<path d="m8 12.5 2.8 2.8L16.5 9" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+						<h3>{i18n(I18nKey.friendApplicationSubmitted)}</h3>
+						<p>{i18n(I18nKey.friendApplicationReviewHint)}</p>
+						<button type="button" class="fl-again-btn" data-friend-apply-again>{i18n(I18nKey.friendApplyAnother)}</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="fl-mstep fl-mstep--last">
+				<div class="fl-mstep__rail"><span class="fl-mstep__num">3</span></div>
+				<div class="fl-mstep__content">
+					<strong>{i18n(I18nKey.applyStep3Title)}</strong>
+					<p>{i18n(I18nKey.applyStep3Desc)}</p>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>

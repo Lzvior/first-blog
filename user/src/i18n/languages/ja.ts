@@ -458,6 +458,24 @@ export const ja: Translation = {
 	[Key.avatarSuffix]: "のアバター",
 	[Key.friendEmptyTitle]: "このカテゴリにはリンクがありません",
 	[Key.friendEmptyHint]: "他のブログタイプを選んでください",
+	[Key.friendOnlineApply]: "オンライン申請",
+	[Key.friendFillInfoStep]: "申請情報の入力",
+	[Key.friendOnlineStep2Desc]:
+		"下のフォームから直接送信し、管理者の審査リストに入ります",
+	[Key.friendEmailLabel]: "連絡用メール",
+	[Key.friendMessageLabel]: "メッセージ",
+	[Key.friendMessagePlaceholder]: "例：当サイトのリンクを載せたページのURL",
+	[Key.friendOptionalSuffix]: "（任意）",
+	[Key.friendSubmitApplication]: "申請を送信",
+	[Key.friendSubmittingApplication]: "送信中…",
+	[Key.friendApplicationSubmitted]: "申請を送信しました！",
+	[Key.friendApplicationReviewHint]:
+		"管理人の審査後に順次追加されます。しばらくお待ちください。",
+	[Key.friendApplyAnother]: "別のサイトを申請",
+	[Key.friendCopyTemplate]: "テンプレートをコピー",
+	[Key.friendPendingZoneTitle]: "保留ゾーン · 一時的に接続不可",
+	[Key.friendGraveyardTitle]: "墓石ウォール · 長期未到達サイト",
+	[Key.friendCloseDialog]: "ダイアログを閉じる",
 
 	// ===== 音乐播放器 =====
 	[Key.playModeList]: "リストループ",

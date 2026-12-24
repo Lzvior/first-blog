@@ -89,7 +89,10 @@ let mounted = $state(false);
 // 服务端运行模式："dev" 本地写文件 / "deployed" 线上走 GitHub 提交
 let mode = $state<"dev" | "deployed">("dev");
 let provider = $state<"github" | "cnb" | "">("");
-// 服务端是否已配置仓库访问令牌（登录/列表接口返回）
+// storage 区分内容实际写到哪里：server 写服务器本地文件，repo 直接写远程仓库
+let storage = $state<"server" | "repo">("repo");
+let mirror = $state<string | null>(null);
+// 服务端是否已配置当前平台仓库访问令牌（登录/列表接口返回）
 let githubTokenReady = $state(false);
 
 // --- 文章列表状态 ---
@@ -99,6 +102,8 @@ let listError = $state("");
 let justSavedFile = $state("");
 // 线上模式保存 = 提交到 GitHub，这里存 commit 链接用于展示
 let justSavedUrl = $state("");
+let justSavedNote = $state("");
+let justSavedMirrorError = $state("");
 
 // --- 编辑器状态 ---
 let editingFile = $state<string | null>(null);
@@ -416,6 +421,9 @@ async function loadList() {
 		posts = data.posts ?? [];
 		// 会话恢复（不经过登录）时，从列表接口拿运行模式与服务端信息
 		mode = data.mode === "deployed" ? "deployed" : "dev";
+		storage = data.storage === "server" ? "server" : "repo";
+		const rawMirror = String(data.mirror || "").toLowerCase();
+		mirror = rawMirror && !["0", "none", "off", "false"].includes(rawMirror) ? rawMirror : null;
 		if (data.provider === "cnb" || data.provider === "github")
 			provider = data.provider;
 		if (typeof data.tokenReady === "boolean")
@@ -561,9 +569,25 @@ async function savePost(intent: PostIntent = "save"): Promise<string | null> {
 				(data as { error?: string }).error || `保存失败（HTTP ${res.status}）`;
 			return null;
 		}
-		justSavedFile = (data as { file?: string }).file ?? "";
-		// 线上模式保存即提交，响应里带 commit 链接
-		justSavedUrl = (data as { url?: string }).url ?? "";
+		const savedMeta = data as {
+			file?: string;
+			url?: string;
+			storage?: string;
+			mirror?: { ok?: boolean; skipped?: boolean; reason?: string; error?: string };
+		};
+		justSavedFile = savedMeta.file ?? "";
+		justSavedUrl = savedMeta.url ?? "";
+		justSavedMirrorError = savedMeta.mirror && savedMeta.mirror.ok === false ? (savedMeta.mirror.error || "未知原因") : "";
+		if (storage === "server") {
+			const parts = ["已保存到服务器本地文件"];
+			if (savedMeta.mirror?.reason === "draft") parts.push("草稿未同步到平台，发布后会自动同步");
+			else if (savedMeta.mirror && !savedMeta.mirror.skipped && savedMeta.mirror.ok) parts.push("已自动同步到平台");
+			if (!body.draft) parts.push("前台将在自动构建后更新上线（约 1～2 分钟）");
+			else parts.push("草稿不会在前台公开显示");
+			justSavedNote = parts.join(" · ");
+		} else {
+			justSavedNote = body.draft ? "已提交草稿到平台仓库" : "已提交到平台仓库，等待平台构建部署";
+		}
 		bufferEnabled = false;
 		baseline = JSON.stringify(editorState());
 		try {
@@ -831,7 +855,7 @@ onMount(() => {
 				<p
 					class="mb-4 rounded-lg bg-(--btn-regular-bg) px-4 py-2.5 text-sm text-(--btn-content) dark:text-white/85"
 				>
-					{mode === "deployed" ? "已保存到仓库" : "已保存到本地文件"}：{justSavedFile}
+					{justSavedNote || (storage === "server" ? "已保存到服务器本地文件" : "已保存到仓库")}：{justSavedFile}
 					{#if justSavedUrl}
 						·
 						<a
@@ -841,20 +865,23 @@ onMount(() => {
 							class="underline underline-offset-2"
 						>
 							查看提交
-						</a>（等待构建部署）
-					{:else if mode === "dev"}
-						（可在站上即时预览）
+						</a>
 					{/if}
+				</p>
+			{/if}
+			{#if justSavedMirrorError}
+				<p class="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-800 dark:text-amber-200">
+					服务器本地内容已保存成功，但同步到远程平台失败：{justSavedMirrorError}
 				</p>
 			{/if}
 			{#if listError}
 				<p class="ws-field-error mb-4">{listError}</p>
 			{/if}
-			{#if mode === "deployed" && !githubTokenReady}
+			{#if (storage === "repo" || Boolean(mirror)) && !githubTokenReady}
 				<p
 					class="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-800 dark:text-amber-200"
 				>
-					服务端未配置 {provider === "cnb" ? "CNB_TOKEN" : "GITHUB_TOKEN"}，无法提交到{provider === "cnb" ? " CNB " : " GitHub "}仓库。请在部署平台环境变量中添加后重新部署。
+					当前部署方式需要写入{(mirror || provider) === "cnb" ? " CNB " : " GitHub "}仓库，但未配置 {(mirror || provider) === "cnb" ? "CNB_TOKEN" : "GITHUB_TOKEN"}。请到「站点设置」填写令牌或切换回「部署到服务器」。
 				</p>
 			{/if}
 
@@ -1137,9 +1164,11 @@ onMount(() => {
 						class="btn-regular flex h-10 items-center gap-2 rounded-lg px-6 font-bold disabled:cursor-not-allowed disabled:opacity-50"
 						onclick={() => savePost()}
 						disabled={!canSave || saving}
-						title={mode === "deployed"
+						title={storage === "repo"
 							? `保存后提交到 ${provider === "cnb" ? "CNB" : "GitHub"} 仓库，等待构建部署`
-							: ""}
+							: mirror
+								? "保存到服务器本地；发布非草稿后自动同步到平台并重建前台"
+								: "保存到服务器本地文件，保存后自动重建前台"}
 					>
 						<Save size={16} />
 						{saving ? "保存中…" : originalDraft ? "保存草稿" : "更新发布"}

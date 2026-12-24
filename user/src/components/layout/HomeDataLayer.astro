@@ -3,7 +3,6 @@ import type { CollectionEntry } from "astro:content";
 import CoverImage from "@components/common/CoverImage.astro";
 import Icon from "@components/common/Icon.astro";
 import HomeGuideArt from "@components/layout/HomeGuideArt.astro";
-import HomeGuideFrame from "@components/layout/HomeGuideFrame.astro";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import { homeConfig, siteConfig } from "@/config";
@@ -296,7 +295,6 @@ const statBoxes: {
 	data-stats-base-url={statsBaseUrl}
 	data-stats-share-id={statsShareId}
 >
-	<HomeGuideFrame />
 	<h2 class="home-data-layer__sr-heading" id="home-guide-heading">{i18n(I18nKey.mapGuide)}</h2>
 	<div class="home-guide">
 		{guideCards.map((card, index) => (

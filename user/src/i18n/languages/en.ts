@@ -458,6 +458,24 @@ export const en: Translation = {
 	[Key.avatarSuffix]: " avatar",
 	[Key.friendEmptyTitle]: "No friend links in this category",
 	[Key.friendEmptyHint]: "Try another blog type",
+	[Key.friendOnlineApply]: "Apply Online",
+	[Key.friendFillInfoStep]: "Fill in your site info",
+	[Key.friendOnlineStep2Desc]:
+		"Submit the form below to send your link to the admin queue",
+	[Key.friendEmailLabel]: "Contact email",
+	[Key.friendMessageLabel]: "Message",
+	[Key.friendMessagePlaceholder]: "e.g. URL of the page linking to this site",
+	[Key.friendOptionalSuffix]: " (optional)",
+	[Key.friendSubmitApplication]: "Submit application",
+	[Key.friendSubmittingApplication]: "Submitting…",
+	[Key.friendApplicationSubmitted]: "Application submitted!",
+	[Key.friendApplicationReviewHint]:
+		"Your link will be added once approved. Thanks for your patience.",
+	[Key.friendApplyAnother]: "Submit another site",
+	[Key.friendCopyTemplate]: "Copy template",
+	[Key.friendPendingZoneTitle]: "Pending zone · temporarily unreachable",
+	[Key.friendGraveyardTitle]: "Graveyard wall · long-lost links",
+	[Key.friendCloseDialog]: "Close dialog",
 
 	// ===== 音乐播放器 =====
 	[Key.playModeList]: "List loop",

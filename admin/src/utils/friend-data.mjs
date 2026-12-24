@@ -118,6 +118,8 @@ export function normalizeFriendDraft(draft, existing = {}) {
 		!Number.isFinite(row.weight)
 	)
 		invalid("友链需要 enabled 布尔值和 weight 数字");
+	if ("featured" in row && typeof row.featured !== "boolean")
+		invalid("featured 必须为布尔值");
 	if (
 		"tags" in row &&
 		(!Array.isArray(row.tags) ||

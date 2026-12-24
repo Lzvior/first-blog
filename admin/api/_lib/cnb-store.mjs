@@ -29,118 +29,87 @@ function defaultCnbFetch(url, init = {}) {
   return fetch(url, signal ? { ...init, signal } : init);
 }
 
-async function applyChangesAndCommit({
-  fs,
-  dir,
-  branchRef,
-  headOid,
-  headTree,
-  commitMessage,
-  relPath,
-  bytes,
-  expected,
-  author,
-}) {
-  const dirOid = new Map();
-  const listingCache = new Map();
-  dirOid.set('', headTree);
-
-  const directChildrenOf = async (treeOid) => {
-    if (!listingCache.has(treeOid)) {
-      const res = await git.readTree({ fs, dir, oid: treeOid });
-      listingCache.set(treeOid, res.tree ?? []);
+async function applyChangesToTree({ fs, dir, headTree, changes, overwrite }) {
+  const dirEntries = new Map();
+  async function loadDir(d) {
+    if (dirEntries.has(d)) return dirEntries.get(d);
+    let entries = [];
+    if (d === '') {
+      entries = (await git.readTree({ fs, dir, oid: headTree })).tree ?? [];
+    } else {
+      const parent = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '';
+      const name = d.slice(d.lastIndexOf('/') + 1);
+      const hit = (await loadDir(parent)).find((e) => e.path === name && e.type === 'tree');
+      if (hit) entries = (await git.readTree({ fs, dir, oid: hit.oid })).tree ?? [];
     }
-    return listingCache.get(treeOid);
-  };
+    dirEntries.set(d, entries);
+    return entries;
+  }
 
-  const oidOfDir = async (d) => {
-    if (dirOid.has(d)) return dirOid.get(d);
-    const parent = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '';
-    const name = d.slice(d.lastIndexOf('/') + 1);
-    const parentOid = await oidOfDir(parent);
-    if (!parentOid) return null;
-    const entries = await directChildrenOf(parentOid);
-    const hit = entries.find((e) => e.path === name && e.type === 'tree');
-    const oid = hit ? hit.oid : null;
-    dirOid.set(d, oid);
-    return oid;
-  };
-
-  // Read current file content at HEAD for optimistic concurrency check
-  const parts = relPath.split('/');
-  let currentBytes = null;
-  let treeOid = headTree;
-  for (let i = 0; i < parts.length; i++) {
-    const entries = await directChildrenOf(treeOid);
-    const hit = entries.find((e) => e.path === parts[i]);
-    if (!hit) break;
-    if (i === parts.length - 1) {
-      if (hit.type === 'blob') {
-        const res = await git.readBlob({ fs, dir, oid: hit.oid });
-        currentBytes = res && typeof res === 'object' && 'blob' in res ? res.blob : res;
+  let rootTree = headTree;
+  for (const { relPath, bytes, expected } of changes) {
+    const parentDir = relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : '';
+    const fileName = relPath.slice(relPath.lastIndexOf('/') + 1);
+    const hit = (await loadDir(parentDir)).find((e) => e.path === fileName && e.type === 'blob');
+    let currentBytes = null;
+    if (hit) {
+      const res = await git.readBlob({ fs, dir, oid: hit.oid });
+      currentBytes = res && typeof res === 'object' && 'blob' in res ? res.blob : res;
+    }
+    const currentVersion = currentBytes ? sha256(currentBytes) : null;
+    if (!overwrite) {
+      if (expected !== null && expected !== undefined && currentVersion !== expected) {
+        fail('版本冲突，请重新读取后合并', 409);
+      } else if ((expected === null || expected === undefined) && currentVersion !== null && bytes !== null) {
+        fail('版本冲突，请重新读取后合并', 409);
       }
-      break;
-    }
-    if (hit.type !== 'tree') break;
-    treeOid = hit.oid;
-  }
-
-  const currentVersion = currentBytes ? sha256(currentBytes) : null;
-  if (expected !== null && expected !== undefined) {
-    if (currentVersion !== expected) {
-      fail('版本冲突，请重新读取后合并', 409);
-    }
-  } else if (currentVersion !== null && bytes !== null) {
-    // Creating a new file when one already exists
-    fail('版本冲突，请重新读取后合并', 409);
-  }
-
-  const parentDir = relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : '';
-  const fileName = relPath.slice(relPath.lastIndexOf('/') + 1);
-
-  let childEntry = null;
-  if (bytes !== null) {
-    const buf = typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : Buffer.from(bytes);
-    const blobOid = await git.writeBlob({ fs, dir, blob: buf });
-    childEntry = { mode: '100644', path: fileName, oid: blobOid, type: 'blob' };
-  }
-
-  // Rebuild trees bottom-up from parentDir to root ''
-  let currentDir = parentDir;
-  let pendingEntry = childEntry;
-  let pendingName = fileName;
-
-  while (true) {
-    const existingOid = await oidOfDir(currentDir);
-    const existingEntries = existingOid ? await directChildrenOf(existingOid) : [];
-    const nextEntries = existingEntries.filter((e) => e.path !== pendingName);
-    if (pendingEntry) {
-      nextEntries.push(pendingEntry);
-    }
-    nextEntries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-
-    const newTreeOid = await git.writeTree({ fs, dir, tree: nextEntries });
-    if (currentDir === '') {
-      const commitOid = await git.writeCommit({
-        fs,
-        dir,
-        commit: {
-          message: commitMessage,
-          tree: newTreeOid,
-          parent: [headOid],
-          author: { ...author, timestamp: Math.floor(Date.now() / 1000), timezoneOffset: 0 },
-          committer: { ...author, timestamp: Math.floor(Date.now() / 1000), timezoneOffset: 0 },
-        },
-      });
-      await git.writeRef({ fs, dir, ref: branchRef, value: commitOid, force: true });
-      return commitOid;
     }
 
-    const slash = currentDir.lastIndexOf('/');
-    pendingName = slash >= 0 ? currentDir.slice(slash + 1) : currentDir;
-    pendingEntry = { mode: '040000', path: pendingName, oid: newTreeOid, type: 'tree' };
-    currentDir = slash >= 0 ? currentDir.slice(0, slash) : '';
+    let childEntry = null;
+    if (bytes !== null) {
+      const buf = typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : Buffer.from(bytes);
+      const blobOid = await git.writeBlob({ fs, dir, blob: buf });
+      childEntry = { mode: '100644', path: fileName, oid: blobOid, type: 'blob' };
+    }
+
+    let currentDir = parentDir;
+    let pendingName = fileName;
+    let pendingEntry = childEntry;
+    while (true) {
+      const baseEntries = await loadDir(currentDir);
+      const nextEntries = baseEntries.filter((e) => e.path !== pendingName);
+      if (pendingEntry) nextEntries.push(pendingEntry);
+      nextEntries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      dirEntries.set(currentDir, nextEntries);
+      const newTreeOid = await git.writeTree({ fs, dir, tree: nextEntries });
+      if (currentDir === '') {
+        rootTree = newTreeOid;
+        break;
+      }
+      const slash = currentDir.lastIndexOf('/');
+      pendingName = slash >= 0 ? currentDir.slice(slash + 1) : currentDir;
+      pendingEntry = { mode: '040000', path: pendingName, oid: newTreeOid, type: 'tree' };
+      currentDir = slash >= 0 ? currentDir.slice(0, slash) : '';
+    }
   }
+  return rootTree;
+}
+
+async function writeCommit({ fs, dir, branchRef, headOid, tree, commitMessage, author }) {
+  const now = Math.floor(Date.now() / 1000);
+  const commitOid = await git.writeCommit({
+    fs,
+    dir,
+    commit: {
+      message: commitMessage,
+      tree,
+      parent: [headOid],
+      author: { ...author, timestamp: now, timezoneOffset: 0 },
+      committer: { ...author, timestamp: now, timezoneOffset: 0 },
+    },
+  });
+  await git.writeRef({ fs, dir, ref: branchRef, value: commitOid, force: true });
+  return commitOid;
 }
 
 export function createCnbStore({
@@ -224,17 +193,16 @@ export function createCnbStore({
       const headCommit = await git.readCommit({ fs, dir, oid: headOid });
       const message = commitMessage || `${bytes === null ? '删除' : '保存'}内容：${file}`;
 
-      const commitOid = await applyChangesAndCommit({
+      const author = { name: authorName, email: authorEmail };
+      const tree = await applyChangesToTree({
         fs,
         dir,
-        branchRef,
-        headOid,
         headTree: headCommit.commit.tree,
-        commitMessage: message,
-        relPath: file,
-        bytes,
-        expected,
-        author: { name: authorName, email: authorEmail },
+        changes: [{ relPath: file, bytes, expected }],
+        overwrite: false,
+      });
+      const commitOid = await writeCommit({
+        fs, dir, branchRef, headOid, tree, commitMessage: message, author,
       });
 
       await git.push({
@@ -254,6 +222,34 @@ export function createCnbStore({
           sha: commitOid,
           url: `${CNB_HOST}/${repo}/-/commit/${commitOid}`,
         },
+      };
+    },
+    async writeBatch(entries, commitMessage = '同步服务器内容') {
+      if (!Array.isArray(entries) || !entries.length) return { version: null, commit: null };
+      const fs = createMemoryFsClient();
+      const dir = '/';
+      const url = `${CNB_HOST}/${repo}.git`;
+      const onAuth = () => ({ username: username || 'cnb', password: token });
+      const headers = { 'User-Agent': 'git/isomorphic-git@1.38.6' };
+      const branchRef = `refs/heads/${branch}`;
+      await git.clone({ fs, http, dir, url, ref: branch, singleBranch: true, depth: 1, noCheckout: true, headers, onAuth });
+      const headOid = await git.resolveRef({ fs, dir, ref: branchRef });
+      const headCommit = await git.readCommit({ fs, dir, oid: headOid });
+      const author = { name: authorName, email: authorEmail };
+      const tree = await applyChangesToTree({
+        fs,
+        dir,
+        headTree: headCommit.commit.tree,
+        changes: entries.map(entry => ({ relPath: entry.file, bytes: entry.bytes })),
+        overwrite: true,
+      });
+      const commitOid = await writeCommit({
+        fs, dir, branchRef, headOid, tree, commitMessage, author,
+      });
+      await git.push({ fs, http, dir, remote: 'origin', url, ref: branch, headers, onAuth });
+      return {
+        version: commitOid,
+        commit: { sha: commitOid, url: `${CNB_HOST}/${repo}/-/commit/${commitOid}` },
       };
     },
   };

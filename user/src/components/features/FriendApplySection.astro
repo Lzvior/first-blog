@@ -1,0 +1,136 @@
+---
+import Icon from "@components/common/Icon.astro";
+import { friendsPageConfig } from "@/config";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+
+const site = friendsPageConfig.siteInfo;
+const notes = friendsPageConfig.notes ?? [];
+const siteRows = site
+	? [
+			{ label: i18n(I18nKey.siteNameLabel), value: site.name },
+			{ label: i18n(I18nKey.siteDescLabel), value: site.desc },
+			{ label: i18n(I18nKey.siteUrlLabel), value: site.url },
+			{ label: i18n(I18nKey.siteAvatarLabel), value: site.avatar },
+		].filter((row) => Boolean(row.value))
+	: [];
+const siteInfoText = siteRows
+	.map((row) => `${row.label}：${row.value}`)
+	.join("\n");
+const applyTemplate = site
+	? `站点名称：${site.name}\n站点描述：${site.desc}\n站点链接：${site.url}\n头像链接：${site.avatar}`
+	: i18n(I18nKey.friendApplyTemplate);
+---
+
+<section class="fa-section" aria-label={i18n(I18nKey.friendRulesTitle)}>
+	<div class="fa-cols">
+		<!-- 左：本站信息卡 -->
+		<div class="fa-card fa-site-card">
+			<div class="fa-card-head">
+				<h3>
+					<Icon name="material-symbols:link" aria-hidden="true" />
+					{i18n(I18nKey.friendSiteInfo)}
+				</h3>
+				<button type="button" class="fa-copy-pill" data-copy-text={siteInfoText} title={siteInfoText}>
+					<Icon name="material-symbols:content-copy-outline-rounded" aria-hidden="true" />
+					<span class="fa-copy-idle">{i18n(I18nKey.copyAll)}</span>
+					<span class="fa-copy-done">{i18n(I18nKey.copied)}</span>
+				</button>
+			</div>
+
+			{site && (
+				<div class="fa-site-profile">
+					<img src={site.avatar} alt={site.name} loading="lazy" decoding="async" />
+					<div>
+						<strong>{site.name}</strong>
+						<p>{site.desc}</p>
+					</div>
+				</div>
+			)}
+
+			<div class="fa-info-list">
+				{siteRows.map((row) => (
+					<div class="fa-info-row">
+						<span class="fa-info-label">{row.label}</span>
+						<span class="fa-info-value" title={row.value}>{row.value}</span>
+						<button type="button" class="fa-icon-btn" data-copy-text={row.value} aria-label={`${i18n(I18nKey.copyPrefix)}${row.label}`}>
+							<Icon name="material-symbols:content-copy-outline-rounded" aria-hidden="true" />
+						</button>
+					</div>
+				))}
+			</div>
+		</div>
+
+		<!-- 右：申请流程步骤 + 模板 + 在线申请表入口 -->
+		<div class="fa-card fa-steps-card">
+			<div class="fa-card-head">
+				<h3>
+					<Icon name="material-symbols:send-outline-rounded" aria-hidden="true" />
+					{i18n(I18nKey.applyFriendLink)}
+				</h3>
+			</div>
+
+			<div class="fa-steps">
+				<div class="fa-step">
+					<div class="fa-step-rail"><span class="fa-step-num">1</span><span class="fa-step-line"></span></div>
+					<div class="fa-step-body">
+						<strong>{i18n(I18nKey.applyStep1Title)}</strong>
+						<p>{i18n(I18nKey.applyStep1Desc)}</p>
+						<pre class="fa-template"><code>{applyTemplate}</code></pre>
+						<button type="button" class="fa-inline-btn" data-copy-text={applyTemplate}>
+							<Icon name="material-symbols:content-copy-outline-rounded" aria-hidden="true" />
+							<span class="fa-copy-idle">{i18n(I18nKey.friendCopyTemplate)}</span>
+							<span class="fa-copy-done">{i18n(I18nKey.copied)}</span>
+						</button>
+					</div>
+				</div>
+
+				<div class="fa-step">
+					<div class="fa-step-rail"><span class="fa-step-num">2</span><span class="fa-step-line"></span></div>
+					<div class="fa-step-body">
+						<strong>{i18n(I18nKey.friendFillInfoStep)}</strong>
+						<p>{i18n(I18nKey.friendOnlineStep2Desc)}</p>
+						<div>
+							<button type="button" class="fa-primary-btn" data-open-friend-apply>
+								<Icon name="material-symbols:edit-square-outline" aria-hidden="true" />
+								{i18n(I18nKey.friendOnlineApply)}
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<div class="fa-step fa-step--last">
+					<div class="fa-step-rail"><span class="fa-step-num">3</span></div>
+					<div class="fa-step-body">
+						<strong>{i18n(I18nKey.applyStep3Title)}</strong>
+						<p>{i18n(I18nKey.applyStep3Desc)}</p>
+					</div>
+				</div>
+			</div>
+
+			{site?.email && (
+				<div class="fa-contact">
+					<span>{i18n(I18nKey.friendEmailLabel)}</span>
+					<a href={`mailto:${site.email}`}>{site.email}</a>
+				</div>
+			)}
+		</div>
+	</div>
+
+	{notes.length > 0 && (
+		<div class="fa-card fa-notes-card">
+			<h3>
+				<Icon name="material-symbols:info-outline-rounded" aria-hidden="true" />
+				{i18n(I18nKey.friendNotesTitle)}
+			</h3>
+			<ul class="fa-notes-grid">
+				{notes.map((note) => (
+					<li>
+						<strong>{note.title}</strong>
+						<p>{note.content}</p>
+					</li>
+				))}
+			</ul>
+		</div>
+	)}
+</section>

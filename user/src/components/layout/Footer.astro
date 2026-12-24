@@ -174,9 +174,31 @@ const opensInNewTab = (href: string) => !/^(mailto:|tel:)/i.test(href);
 				"(prefers-reduced-motion: reduce)",
 			).matches;
 
-			if (!signature || reducedMotion || !("IntersectionObserver" in window)) return;
+			if (!signature || reducedMotion) return;
 
 			footer.classList.add("is-signature-pending");
+			const canHover = window.matchMedia(
+				"(hover: hover) and (pointer: fine)",
+			).matches;
+
+			if (canHover) {
+				// 鼠标划入底栏范围时从头书写；移出后收起笔迹，下次划入重新书写
+				footer.addEventListener("pointerenter", () => {
+					footer.classList.remove("is-signature-drawn");
+					void signature.getBoundingClientRect();
+					footer.classList.add("is-signature-drawn");
+				});
+				footer.addEventListener("pointerleave", () => {
+					footer.classList.remove("is-signature-drawn");
+				});
+				return;
+			}
+
+			// 触屏等无悬停设备保留进入视口自动书写一次
+			if (!("IntersectionObserver" in window)) {
+				footer.classList.add("is-signature-drawn");
+				return;
+			}
 			const observer = new IntersectionObserver(
 				(entries) => {
 					if (!entries.some((entry) => entry.isIntersecting)) return;
@@ -184,9 +206,8 @@ const opensInNewTab = (href: string) => !/^(mailto:|tel:)/i.test(href);
 					footer.classList.add("is-signature-drawn");
 					observer.disconnect();
 				},
-				{ threshold: 0.9 },
+				{ threshold: 0.6 },
 			);
-
 			observer.observe(signature);
 		}
 

@@ -179,7 +179,30 @@ export function createGithubStore({request, repo, branch}) {
       const data = await checked(await request(contents(file), {method:bytes===null?'DELETE':'PUT',body:JSON.stringify({message:`${bytes===null?'删除':'保存'}内容：${file}`,branch,...(expected?{sha:expected}:{}),...(bytes===null?{}:{content:Buffer.from(bytes).toString('base64')})})}));
       return { version: data.content?.sha || null, commit: { sha: data.commit?.sha || '', url: data.commit?.html_url || '' } };
     },
+    async writeBatch(entries,message='同步服务器内容') {
+      const ref = await checked(await request(`/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`));
+      const headSha = ref.object.sha;
+      const headCommit = await checked(await request(`/repos/${repo}/git/commits/${headSha}`));
+      const blobs = await mapPool(entries,8,async entry => {
+        const bytes = entry.bytes === null ? null : Buffer.from(entry.bytes);
+        if (!bytes) return { path: entry.file, mode: '100644', type: 'blob', sha: null };
+        const blob = await checked(await request(`/repos/${repo}/git/blobs`, { method: 'POST', body: JSON.stringify({ content: bytes.toString('base64'), encoding: 'base64' }) }));
+        return { path: entry.file, mode: '100644', type: 'blob', sha: blob.sha };
+      });
+      const tree = await checked(await request(`/repos/${repo}/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: headCommit.tree.sha, tree: blobs }) }));
+      const commit = await checked(await request(`/repos/${repo}/git/commits`, { method: 'POST', body: JSON.stringify({ message, tree: tree.sha, parents: [headSha] }) }));
+      await checked(await request(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: commit.sha, force: false }) }));
+      return { version: commit.sha, commit: { sha: commit.sha, url: commit.html_url || '' } };
+    },
   };
+}
+async function mapPool(items,concurrency,fn) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) { const index = cursor++; results[index] = await fn(items[index]); }
+  }));
+  return results;
 }
 
 export async function executeContent(store,module,method,body={}) {

@@ -27,7 +27,7 @@ admin/    管理后台（Svelte 5 + /api/writing 内容 API，Node 服务）
 ## 当前线上状态（2026-12）
 
 - 前台：`/opt/blog/current` 静态托管，`mourn.top` 与服务器 IP 直连均可访问。
-- 后台：`admin.mourn.top`，`/admin/` 界面 + `/api/` 接口，`blog-admin.service` 监听 `127.0.0.1:8788`。
+- 后台：`https://admin.mourn.top/` 根路径界面 + `/api/` 接口（不使用 `/admin` 子路径），`blog-admin.service` 监听 `127.0.0.1:8788`。
 - 数据：`/var/lib/blog-data`，后台保存后约 90 秒完成重建并原子切换。
 - 待外部条件：`mourn.top`、`admin.mourn.top` 的 DNS 解析与 HTTPS 证书。
 
