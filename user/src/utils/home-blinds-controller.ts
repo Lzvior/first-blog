@@ -75,6 +75,11 @@ function smoothstep(value: number) {
 	return value * value * (3 - 2 * value);
 }
 
+/** 起步即走：收缩第一帧就明显位移，不把行程堆到后段 */
+function easeOutCubic(value: number) {
+	return 1 - (1 - clamp(value, 0, 1)) ** 3;
+}
+
 /** 编号弹出时轻微过冲。 */
 function easeOutBack(value: number): number {
 	const c1 = 1.70158;
@@ -271,6 +276,23 @@ function setupScenes(
 	}
 	handwriting.to(author, { opacity: 1, duration: 0.28 }, "+=0.1");
 	let isWriting = false;
+	let hasFinishedWriting = false;
+	let isPostcardLockActive = false;
+	let isClampingScroll = false;
+	let lastTouchY: number | null = null;
+	handwriting.eventCallback("onComplete", () => {
+		if (signal.aborted) return;
+		hasFinishedWriting = true;
+		isPostcardLockActive = false;
+	});
+	const resetHandwriting = (): void => {
+		if (isWriting || hasFinishedWriting || handwriting.progress() > 0) {
+			handwriting.pause(0);
+		}
+		isWriting = false;
+		hasFinishedWriting = false;
+		isPostcardLockActive = false;
+	};
 	const stageMotion = { progress: 0 };
 	let stageTarget = 0;
 	let isInView = false;
@@ -466,15 +488,13 @@ function setupScenes(
 	 */
 	const renderBackdrop = (progress: number): void => {
 		backdropProgress = progress;
-		// 百叶与遮罩不再使用，保持隐藏
+		// 百叶与遮罩不再使用，保持隐藏；背景由后方的画卷视口承担，不再遮住渐显的横向明信片
 		renderShutter(entryShutter, 1);
 		renderShutter(glass, 1);
-		backdrop.style.opacity = String(
-			1 - smoothstep(progressBetween(progress, 0.72, 1)) * 0.35,
-		);
-		backdrop.style.visibility = "visible";
+		backdrop.style.opacity = "0";
+		backdrop.style.visibility = "hidden";
 
-		const arrive = smoothstep(progressBetween(progress, 0, SETTLE_START));
+		const arrive = easeOutCubic(progressBetween(progress, 0, SETTLE_START));
 		// hero 用 100vw 居中（含滚动条宽），固定舞台的 inset:0 不含滚动条，中心取 innerWidth/2 才能对齐
 		const startX = window.innerWidth / 2;
 		const startY = sizes.stageHeight / 2;
@@ -488,9 +508,8 @@ function setupScenes(
 		const centerY = startY + (endY - startY) * arrive;
 
 		renderPortal(width, height, centerX, centerY, first.overscan * arrive);
-		// 从隐到明：收缩途中由微暗面纱逐步变清晰明亮，接近小卡时与原图框交叉淡化，不再硬切
-		const clarity = smoothstep(progressBetween(progress, 0, 0.85));
-		portalImage.style.filter = `brightness(${(0.78 + 0.22 * clarity).toFixed(3)})`;
+		// 保持大图原亮度无缝接住首屏；接近小卡时与原图框交叉淡化
+		portalImage.style.filter = "";
 		portal.style.opacity = String(
 			1 - smoothstep(progressBetween(progress, 0.93, PHOTO_HANDOFF)),
 		);
@@ -515,10 +534,7 @@ function setupScenes(
 	const renderPostcard = (outro: number): void => {
 		if (outro === 0) {
 			if (last.print.parentElement === postcard) restorePrint();
-			if (isWriting) {
-				handwriting.pause(0);
-				isWriting = false;
-			}
+			resetHandwriting();
 			return;
 		}
 		// 末幅脱离背板，仍使用同一张图。回滚时先撑开取景角，再立起背板。
@@ -539,20 +555,19 @@ function setupScenes(
 		postcard.style.setProperty("--center", String(center));
 		postcard.style.setProperty("--rest", String(1 - center));
 		paper.style.setProperty("--gather", String(gather));
-		if (gather === 1 && !isWriting) {
+		if (gather === 1 && !isWriting && !hasFinishedWriting) {
 			handwriting.play(0);
 			isWriting = true;
-		} else if (gather === 0 && isWriting) {
-			handwriting.pause(0);
-			isWriting = false;
+		} else if (gather === 0 && (isWriting || hasFinishedWriting)) {
+			resetHandwriting();
 		}
 	};
 
 	const renderJourney = (position: number): void => {
 		const outro = progressBetween(position, OUTRO_START, OUTRO_END);
 		renderPostcard(outro);
-		// 画卷边框、底色和首卡文字在大图收缩途中逐步显现（从隐到明）
-		const appear = smoothstep(progressBetween(position, 0.18, 0.94));
+		// 画卷边框、底色、首卡文字与右侧相邻卡片从大图开始收缩起即隐约显现，逐步变明
+		const appear = progressBetween(position, 0, 0.85);
 		paper.style.opacity = String(appear);
 		if (!appear) {
 			if (first.scene.classList.contains("is-reading")) {
@@ -683,10 +698,42 @@ function setupScenes(
 	});
 	const syncScroll = (trigger: ScrollTriggerInstance, settle = false): void => {
 		if (signal.aborted) return;
-		const scroll = window.scrollY;
+		let scroll = window.scrollY;
 		// 首屏大图收进首图占 1.6 屏，之后是横向行记的行程
 		galleryStart = trigger.start + REVEAL_SCREENS * sizes.stageHeight;
 		galleryEnd = trigger.end - sizes.viewportHeight;
+		const outroStart = galleryEnd - sizes.outroDistance;
+		const gatherEndScroll = outroStart + 0.62 * sizes.outroDistance;
+		const maxPostcardScroll = Math.floor(galleryEnd);
+
+		// 末张明信片聚拢后、下方手写句子尚未写完前锁住继续下滑，允许自由回滑
+		if (
+			hasFinishedWriting ||
+			scroll < gatherEndScroll ||
+			sizes.outroDistance <= 0
+		) {
+			isPostcardLockActive = false;
+		} else if (scroll <= maxPostcardScroll + sizes.viewportHeight * 0.45) {
+			isPostcardLockActive = true;
+		} else {
+			isPostcardLockActive = false;
+		}
+		if (
+			isPostcardLockActive &&
+			!isClampingScroll &&
+			scroll > maxPostcardScroll
+		) {
+			isClampingScroll = true;
+			window.scrollTo({ top: maxPostcardScroll, behavior: "instant" });
+			isClampingScroll = false;
+			scroll = maxPostcardScroll;
+		}
+
+		// 大图收缩及横滑期间固定画卷视口，让横向明信片从收缩起步就在大图背后渐显；离开 galleryEnd 后恢复 sticky 随页面上滑
+		viewport.classList.toggle(
+			"is-reveal-fixed",
+			scroll > trigger.start && scroll < galleryEnd,
+		);
 		// 快速跨过粘滞边界时，首幅取景框会随页面离场。
 		viewportTop =
 			Math.max(0, galleryStart - sizes.viewportHeight - scroll) +
@@ -694,7 +741,6 @@ function setupScenes(
 		stage.style.clipPath =
 			viewportTop < 0 ? `inset(0 0 ${-viewportTop}px 0)` : "";
 		isInView = scroll > trigger.start && scroll < trigger.end;
-		const outroStart = galleryEnd - sizes.outroDistance;
 		const gallery = progressBetween(scroll, galleryStart, outroStart);
 		const reveal = progressBetween(scroll, trigger.start, galleryStart);
 		const outro = progressBetween(scroll, outroStart, galleryEnd);
@@ -795,7 +841,94 @@ function setupScenes(
 		{ passive: false, signal },
 	);
 
+	// 末张明信片下方手写句子写完前拦截向下滚轮、触控上推与键盘翻页，回滑不受限制
+	const clampToPostcardBottom = (): void => {
+		const targetTop = Math.floor(galleryEnd);
+		if (window.scrollY < targetTop) {
+			isClampingScroll = true;
+			window.scrollTo({ top: targetTop, behavior: "instant" });
+			isClampingScroll = false;
+		}
+	};
+	window.addEventListener(
+		"wheel",
+		(event) => {
+			if (
+				!isPostcardLockActive ||
+				hasFinishedWriting ||
+				event.ctrlKey ||
+				!event.cancelable ||
+				event.deltaY <= 0
+			)
+				return;
+			const unit =
+				event.deltaMode === WheelEvent.DOM_DELTA_LINE
+					? 16
+					: event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+						? sizes.stageHeight
+						: 1;
+			if (window.scrollY + event.deltaY * unit >= Math.floor(galleryEnd) - 1) {
+				event.preventDefault();
+				clampToPostcardBottom();
+			}
+		},
+		{ passive: false, signal },
+	);
+	window.addEventListener(
+		"touchstart",
+		(event) => {
+			lastTouchY = event.touches[0]?.clientY ?? null;
+		},
+		{ passive: true, signal },
+	);
+	window.addEventListener(
+		"touchmove",
+		(event) => {
+			const currentY = event.touches[0]?.clientY ?? null;
+			const prevY = lastTouchY;
+			lastTouchY = currentY;
+			if (
+				!isPostcardLockActive ||
+				hasFinishedWriting ||
+				!event.cancelable ||
+				prevY === null ||
+				currentY === null
+			)
+				return;
+			// 手指上推表示向下滚动页面
+			if (currentY < prevY && window.scrollY >= Math.floor(galleryEnd) - 2) {
+				event.preventDefault();
+				clampToPostcardBottom();
+			}
+		},
+		{ passive: false, signal },
+	);
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (!isPostcardLockActive || hasFinishedWriting) return;
+			const target = event.target;
+			if (
+				target instanceof HTMLElement &&
+				(target.isContentEditable ||
+					/^(INPUT|TEXTAREA|SELECT)$/i.test(target.tagName))
+			)
+				return;
+			const isDownKey =
+				event.key === "ArrowDown" ||
+				event.key === "PageDown" ||
+				event.key === "End" ||
+				(event.key === " " && !event.shiftKey);
+			if (isDownKey && window.scrollY >= Math.floor(galleryEnd) - 2) {
+				event.preventDefault();
+			}
+		},
+		{ signal },
+	);
+
 	return () => {
+		viewport.classList.remove("is-reveal-fixed");
+		resetHandwriting();
 		restorePrint();
 		for (const { element } of passes)
 			element.style.removeProperty("visibility");

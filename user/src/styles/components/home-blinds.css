@@ -48,10 +48,19 @@
 	overflow: hidden;
 }
 
+/* 大图收缩与横向行记期间将视口固定在舞台后方，让画卷从收缩第一帧起就在大图背后隐约显现 */
+.home-blinds-scenes__viewport.is-reveal-fixed {
+	position: fixed;
+	top: 0;
+	right: 0;
+	left: 0;
+	z-index: 1;
+}
+
 .home-blinds__fixed-stage {
 	position: fixed;
 	inset: 0;
-	z-index: 1;
+	z-index: 2;
 	/* 刻意不写 width / height：100vw 含纵向滚动条，会比真实视口宽出一截，
 	   过渡图片的 cover 裁切与收缩几何都以此为基准，宽一点就对不上缝。
 	   inset: 0 恒等于视口，两端交接才能逐像素重合。 */
@@ -1278,7 +1287,6 @@
 .home-hero,
 .home-hero__backdrop,
 .home-hero__cover-back,
-.home-blinds__fixed-stage,
 .home-blinds__intro-backdrop,
 .home-blinds__portal,
 .home-blinds__reveal-glass,

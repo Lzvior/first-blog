@@ -42,6 +42,7 @@ let version = "";
 let opened = false;
 let busy = false;
 let message = "";
+let commitUrl = "";
 let dirty = false;
 let album = "";
 let uploaded = "";

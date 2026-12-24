@@ -96,6 +96,12 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 			return;
 		}
 
+		if (next) {
+			for (const card of getCards(root)) {
+				card.style.setProperty("--card-reveal", "1");
+				card.classList.add("is-revealed");
+			}
+		}
 		timeline?.kill();
 		const state = Flip.getState(getCards(root), { props: "borderRadius" });
 		applyState(next);
@@ -517,7 +523,48 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 	accordion?.addEventListener("pointerover", onPickOver);
 	accordion?.addEventListener("pointerleave", onPickOut);
 
-	if (!reduced) root.dataset.guideMotion = "1";
+	const revealCards = getCards(root);
+	let revealFrame = 0;
+
+	const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+	const smoothstep01 = (value: number): number =>
+		value * value * (3 - 2 * value);
+
+	const applyCardReveal = (): void => {
+		revealFrame = 0;
+		if (reduced) return;
+		const vh = window.innerHeight || 1;
+		const atPageBottom =
+			window.scrollY + vh >= document.documentElement.scrollHeight - 2;
+		for (const card of revealCards) {
+			if (activeId || atPageBottom) {
+				card.style.setProperty("--card-reveal", "1");
+				card.classList.add("is-revealed");
+				continue;
+			}
+			const rect = card.getBoundingClientRect();
+			// 卡片顶边刚从视口底边露头时偏暗，随上方明信片上滑逐步过渡到完全明亮（双向跟随滚动）
+			const start = vh * 1.02;
+			const end = vh * 0.48;
+			const progress = smoothstep01(
+				clamp01((start - rect.top) / Math.max(1, start - end)),
+			);
+			card.style.setProperty("--card-reveal", progress.toFixed(4));
+			card.classList.toggle("is-revealed", progress >= 0.999);
+		}
+	};
+
+	const scheduleCardReveal = (): void => {
+		if (reduced || revealFrame) return;
+		revealFrame = requestAnimationFrame(applyCardReveal);
+	};
+
+	if (!reduced) {
+		root.dataset.guideMotion = "1";
+		applyCardReveal();
+		window.addEventListener("scroll", scheduleCardReveal, { passive: true });
+		window.addEventListener("resize", scheduleCardReveal, { passive: true });
+	}
 	let observer: IntersectionObserver | null = null;
 	if (reduced) {
 		root.dataset.guideEntered = "1";
@@ -538,6 +585,13 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 	}
 
 	return () => {
+		if (revealFrame) cancelAnimationFrame(revealFrame);
+		window.removeEventListener("scroll", scheduleCardReveal);
+		window.removeEventListener("resize", scheduleCardReveal);
+		for (const card of revealCards) {
+			card.style.removeProperty("--card-reveal");
+			card.classList.remove("is-revealed");
+		}
 		delete root.dataset.guideMotion;
 		observer?.disconnect();
 		stopStatCycle();

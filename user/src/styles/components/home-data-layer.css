@@ -85,26 +85,16 @@
 	overflow: clip;
 }
 
-/* 四卡出场：与参考录屏底部小字一致，逐卡错峰「淡入 + 上移」。
-   动画用 backwards 填充而非 forwards，播完不占用 transform，避免影响点击展开时的 FLIP。 */
-.home-data-layer[data-guide-motion="1"]:not([data-guide-entered="1"]) .guide-card {
-	opacity: 0;
-	transform: translateY(2.2rem);
+/* 四卡出场：随上方末张明信片上滑，逐卡由暗到明连续显现（双向跟随滚动）。
+   不占用 transform，避免影响点击展开时的 GSAP Flip。 */
+.home-data-layer[data-guide-motion="1"] .guide-card:not(.is-revealed) {
+	opacity: calc(0.1 + var(--card-reveal, 0) * 0.9);
+	filter: brightness(calc(0.68 + var(--card-reveal, 0) * 0.32));
 }
 
-.home-data-layer[data-guide-motion="1"][data-guide-entered="1"] .guide-card {
-	animation: home-guide-card-fade-up 760ms cubic-bezier(0.22, 0.61, 0.36, 1) calc(var(--enter-index, 0) * 135ms) backwards;
-}
-
-@keyframes home-guide-card-fade-up {
-	from {
-		opacity: 0;
-		transform: translateY(2.2rem);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
+:root.dark .home-data-layer[data-guide-motion="1"] .guide-card:not(.is-revealed) {
+	opacity: calc(0.1 + var(--card-reveal, 0) * 0.9);
+	filter: brightness(calc(0.22 + var(--card-reveal, 0) * 0.78));
 }
 
 /* 「地图指南」从左上角大标题降级为仅供辅助技术识别的区域锚点 */
@@ -1811,6 +1801,7 @@
 @media (prefers-reduced-motion: reduce) {
 	.home-data-layer .guide-card {
 		opacity: 1 !important;
+		filter: none !important;
 		transform: none !important;
 		animation: none !important;
 	}

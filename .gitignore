@@ -4,6 +4,8 @@ dist/
 .scratch/
 .tmp/
 .zcode/
+.qoder-input-files/
+.qoder-input-images/
 .astro/
 *.log
 .env

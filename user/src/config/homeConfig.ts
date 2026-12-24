@@ -64,9 +64,9 @@ export const homeConfig: HomeConfig = {
 			enabled: false,
 			lines: [],
 		},
-		// 桌面首屏照片态的玻璃雨珠与水花。
+		// 桌面首屏照片态的玻璃雨珠与水花（已关闭）。
 		rain: {
-			enabled: true,
+			enabled: false,
 			intensity: 0.6,
 			// 留空则随主题自动取色（暗色→白 / 浅色→深灰）；也可填 "#7fb0ff" 或 "127,176,255"
 			color: "#ffffff",
