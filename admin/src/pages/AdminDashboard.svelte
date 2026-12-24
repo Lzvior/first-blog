@@ -123,13 +123,13 @@ const deployModes: Array<{
 		id: "repo-auto",
 		title: "自动同步到平台",
 		badge: "自动同步",
-		description: "保存在服务器本地；发布非草稿文章或保存设置后自动推送到所选平台，本机同时重建上线。",
+		description: "保存在服务器本地；发布非草稿文章或保存设置后自动推送到所选 GitHub 或 CNB 仓库，可触发 Cloudflare / Vercel / EdgeOne 等平台自动构建，本机同时重建上线。",
 	},
 	{
 		id: "repo",
 		title: "仓库部署",
 		badge: "平台构建",
-		description: "直接读写所选平台仓库，由 GitHub 或 CNB 平台自动构建发布，不读写服务器本地数据。",
+		description: "直接读写所选 GitHub 或 CNB 仓库；保存后提交到仓库，由关联该仓库的 Cloudflare / Vercel / EdgeOne 等平台自动构建发布，不读写服务器本地数据。",
 	},
 ];
 type ConfigBuffer = {
@@ -1068,7 +1068,7 @@ onMount(() => {
                 </div>
               {:else}
                 <div class="deploy-subbox">
-                  <div class="deploy-subbox-head"><strong>{siteSettings.mode === "repo-auto" ? "自动同步平台" : "部署仓库"}选择</strong><span>{siteSettings.mode === "repo-auto" ? "新建保存为非草稿时、保存设置时自动推送到该平台" : "保存后直接提交到该平台仓库"}</span></div>
+                  <div class="deploy-subbox-head"><strong>{siteSettings.mode === "repo-auto" ? "自动同步仓库" : "托管仓库"}选择</strong><span>{siteSettings.mode === "repo-auto" ? "发布非草稿或保存设置时自动推送到所选 GitHub / CNB 仓库（可触发 Cloudflare / Vercel / EdgeOne 等平台构建）" : "保存后直接提交到所选 GitHub / CNB 仓库，由关联的 Cloudflare / Vercel / EdgeOne 等平台自动构建发布"}</span></div>
                   <div class="deploy-provider-switch" role="group" aria-label="选择目标平台">
                     <button type="button" class:active={deployProvider === "github"} onclick={() => { deployProvider = "github"; deployMessage = ""; }}>GitHub</button>
                     <button type="button" class:active={deployProvider === "cnb"} onclick={() => { deployProvider = "cnb"; deployMessage = ""; }}>CNB</button>

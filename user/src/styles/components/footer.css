@@ -269,7 +269,7 @@
 }
 
 .site-footer.is-signature-pending .site-footer__signature-mask {
-	stroke-dasharray: 1 1;
+	stroke-dasharray: 1 1.2;
 	stroke-dashoffset: 1;
 }
 
@@ -278,14 +278,17 @@
 }
 
 .site-footer.is-signature-pending.is-signature-drawn .site-footer__signature-mask {
-	animation: site-footer-signature-draw 1.2s cubic-bezier(0.35, 0, 0.15, 1) forwards;
+	animation: site-footer-signature-draw 2s linear forwards;
 }
 
 .site-footer.is-signature-pending.is-signature-drawn .site-footer__signature-dot {
-	animation: site-footer-signature-dot 180ms ease-out 1s forwards;
+	animation: site-footer-signature-dot 180ms ease-out 1.1s forwards;
 }
 
 @keyframes site-footer-signature-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
 	to {
 		stroke-dashoffset: 0;
 	}

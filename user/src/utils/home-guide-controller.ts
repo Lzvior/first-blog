@@ -524,6 +524,7 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 	accordion?.addEventListener("pointerleave", onPickOut);
 
 	const revealCards = getCards(root);
+	const revealSlot = root.closest<HTMLElement>("[data-home-data-layer-slot]");
 	let revealFrame = 0;
 
 	const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -536,19 +537,32 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 		const vh = window.innerHeight || 1;
 		const atPageBottom =
 			window.scrollY + vh >= document.documentElement.scrollHeight - 2;
-		for (const card of revealCards) {
+		const slotRect = revealSlot?.getBoundingClientRect();
+		const isCurtainMode = Boolean(slotRect && slotRect.height > vh * 1.15);
+		// 揭幕模式下 slot 顶边到达视口顶边时为 0，上滑揭开一整屏时为 1
+		const peel =
+			isCurtainMode && slotRect ? clamp01(-slotRect.top / Math.max(1, vh)) : 0;
+
+		for (const [index, card] of revealCards.entries()) {
 			if (activeId || atPageBottom) {
 				card.style.setProperty("--card-reveal", "1");
 				card.classList.add("is-revealed");
 				continue;
 			}
-			const rect = card.getBoundingClientRect();
-			// 卡片顶边刚从视口底边露头时偏暗，随上方明信片上滑逐步过渡到完全明亮（双向跟随滚动）
-			const start = vh * 1.02;
-			const end = vh * 0.48;
-			const progress = smoothstep01(
-				clamp01((start - rect.top) / Math.max(1, start - end)),
-			);
+			let progress: number;
+			if (isCurtainMode) {
+				// 明信片底边自下而上揭开：下排卡片（index 2/3）先露先亮，上排卡片（index 0/1）随后渐亮
+				const isBottomRow = index >= 2;
+				const start = isBottomRow ? 0 : 0.25;
+				progress = smoothstep01(clamp01((peel - start) / 0.65));
+			} else {
+				const rect = card.getBoundingClientRect();
+				const start = vh * 1.02;
+				const end = vh * 0.48;
+				progress = smoothstep01(
+					clamp01((start - rect.top) / Math.max(1, start - end)),
+				);
+			}
 			card.style.setProperty("--card-reveal", progress.toFixed(4));
 			card.classList.toggle("is-revealed", progress >= 0.999);
 		}

@@ -46,8 +46,10 @@ import "@/styles/components/home-blinds.css";---
 		{/* 左下角角色是 sticky 的，必须排在第二层之后，才会一路停到第二层底部 */}
 		<HeroDialogue />
 		<HomeBlinds />
-		{/* 五张明信片滑完后随页面上滚退场，四卡面板紧接在底栏上方露出 */}
-		<HomeDataLayer />
+		{/* 五张明信片滑完后向上揭开，四卡面板始终固定在明信片下方等待揭露 */}
+		<div class="home-data-layer-slot" data-home-data-layer-slot>
+			<HomeDataLayer />
+		</div>
 		<HomeMobile />
 	</div>
 </MainGridLayout>

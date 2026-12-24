@@ -85,7 +85,33 @@
 	overflow: clip;
 }
 
-/* 四卡出场：随上方末张明信片上滑，逐卡由暗到明连续显现（双向跟随滚动）。
+/* 揭幕式布局：桌面端且启用横向画卷时，四卡槽位上提一屏并设为 2 屏高，
+   内层四卡 sticky 固定在视口原点（位于明信片之下），明信片上滑揭去后四卡完整露出，
+   随后再随底栏自然上滚 */
+@media (min-width: 769px) and (prefers-reduced-motion: no-preference) {
+	.home-page:has(.home-blinds[data-home-blinds-enabled="true"]:not([data-home-blinds-ready="fallback"]):not([data-home-blinds-ready="inactive"])) .home-data-layer-slot {
+		--home-curtain-height: 100svh;
+		position: relative;
+		z-index: 1;
+		height: calc(2 * var(--home-curtain-height));
+		margin-top: calc(-1 * var(--home-curtain-height));
+	}
+
+	@supports (height: 100dvh) {
+		.home-page:has(.home-blinds[data-home-blinds-enabled="true"]:not([data-home-blinds-ready="fallback"]):not([data-home-blinds-ready="inactive"])) .home-data-layer-slot {
+			--home-curtain-height: 100dvh;
+		}
+	}
+
+	.home-page:has(.home-blinds[data-home-blinds-enabled="true"]:not([data-home-blinds-ready="fallback"]):not([data-home-blinds-ready="inactive"])) .home-data-layer-slot > .home-data-layer {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		height: var(--home-curtain-height);
+	}
+}
+
+/* 四卡出场：随上方末张明信片上滑揭去，逐卡由暗到明连续显现（双向跟随滚动）。
    不占用 transform，避免影响点击展开时的 GSAP Flip。 */
 .home-data-layer[data-guide-motion="1"] .guide-card:not(.is-revealed) {
 	opacity: calc(0.1 + var(--card-reveal, 0) * 0.9);
