@@ -1025,7 +1025,7 @@ onMount(() => {
           {#if sidebarCollapsed}<PanelLeftOpen size={19} />{:else}<PanelLeftClose size={19} />{/if}
         </button>
       </header>
-      <div class="admin-content">
+      <div class="admin-content" class:is-writing={active === "writing"}>
         {#if preview}<p class="admin-preview-note" role="status">本地预览 · 已跳过密码，可浏览和试填；保存需正常登录。</p>{/if}
         <section id="admin-dashboard" hidden={active !== "dashboard"} class="admin-section">
           <div class="admin-heading">
@@ -1267,6 +1267,8 @@ onMount(() => {
   .admin-collapse-button { display:flex;border:1px solid var(--a-border);border-radius:8px;background:var(--a-panel);color:var(--a-muted);width:35px;height:35px;cursor:pointer;align-items:center;justify-content:center;transition:color .18s,border-color .18s }
   .admin-collapse-button:hover { border-color:var(--a-accent);color:var(--a-accent) }
   .admin-content { max-width:1440px;margin:auto;padding:32px 32px 64px }
+  /* 写作页：方框撑满侧栏与屏幕右缘之间，随侧栏收起/展开伸缩 */
+  .admin-content.is-writing { max-width:none;padding:28px 0 56px }
   .admin-section[hidden],#admin-comparison[hidden] { display:none!important }
   .admin-heading,.admin-section-title,.admin-panel-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:18px }
   .admin-section-title { margin-bottom:20px;align-items:center }.admin-panel-heading { align-items:center }

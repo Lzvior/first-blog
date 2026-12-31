@@ -856,7 +856,7 @@ onMount(() => {
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="mx-auto w-full max-w-4xl">
+<div class="w-full">
 	{#if bufferStatus}<p role="status" class="mb-4 rounded-lg border border-black/10 p-3 text-sm dark:border-white/15">{bufferStatus}</p>{/if}
 	{#if view === "login"}
 		{#if embedded}
@@ -1171,7 +1171,7 @@ onMount(() => {
 				<label class="block md:col-span-2">
 					<span class="ws-label">摘要</span>
 					<textarea
-						class="ws-textarea"
+						class="ws-textarea font-mono"
 						bind:value={form.description}
 						placeholder="显示在文章列表与卡片上的一句话简介"
 						maxlength="300"
@@ -1310,7 +1310,7 @@ onMount(() => {
 			<div class="ws-body-grid">
 				<div class="ws-pane is-active" class:is-active={mobilePane === "edit"} data-pane="edit">
 					<textarea
-						class="ws-editor"
+						class="ws-editor font-mono"
 						bind:this={editorEl}
 						bind:value={content}
 						onscroll={() => syncEditorScroll("editor")}

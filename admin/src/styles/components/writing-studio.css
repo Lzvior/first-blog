@@ -245,14 +245,15 @@
 
 /* ---------- 编辑 / 预览双栏 ---------- */
 .ws-body-grid {
-	display: grid;
-	grid-template-columns: 1fr;
-	gap: 1rem;
+	display: flex;
+	flex-direction: column;
 }
 
 @media (min-width: 768px) {
 	.ws-body-grid {
+		display: grid;
 		grid-template-columns: 1fr 1fr;
+		gap: 1.5rem;
 	}
 }
 
@@ -304,6 +305,8 @@
 	overflow-wrap: break-word;
 	font-size: 0.9375rem;
 	line-height: 1.75;
+	/* 与左侧 textarea 一致：如实保留行首/行尾/连续空格 */
+	white-space: pre-wrap;
 }
 
 :root.dark .ws-preview {
