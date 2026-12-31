@@ -521,6 +521,7 @@ async function uploadCover(event: Event) {
 		const res = await fetch("/api/writing/images/", {
 			method: "POST",
 			headers: authHeaders(),
+			credentials: 'include',
 			body: JSON.stringify({ slug: form.slug, dataUrl }),
 		});
 		if (res.status === 401) {
@@ -581,6 +582,7 @@ async function uploadBodyImage(event: Event) {
 		const res = await fetch("/api/writing/images/", {
 			method: "POST",
 			headers: authHeaders(),
+			credentials: 'include',
 			body: JSON.stringify({ slug: form.slug, dataUrl }),
 		});
 		if (res.status === 401) {
