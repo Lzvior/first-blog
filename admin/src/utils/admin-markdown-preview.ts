@@ -85,7 +85,15 @@ export function sanitizeMarkdownHtml(rendered: string): string {
 				} catch {
 					/* Invalid URL remains inert. */
 				}
-				if (!safe) element.removeAttribute(urlAttribute);
+				if (!safe) {
+					element.removeAttribute(urlAttribute);
+				} else if (tag === "img") {
+					// 后台预览时将文章相对图片路径 ./image/... 映射到需要登录态的后台图片接口
+					const normalized = value.replace(/^\.\//, "");
+					if (normalized.startsWith("image/")) {
+						element.setAttribute("src", `/api/writing/images/${normalized.slice("image/".length)}`);
+					}
+				}
 			}
 		}
 	}

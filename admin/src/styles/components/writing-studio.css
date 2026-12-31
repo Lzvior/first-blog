@@ -305,8 +305,8 @@
 	overflow-wrap: break-word;
 	font-size: 0.9375rem;
 	line-height: 1.75;
-	/* 与左侧 textarea 一致：如实保留行首/行尾/连续空格 */
-	white-space: pre-wrap;
+	/* 与左侧 textarea 一致：如实保留行首/行尾/连续空格，且行尾空格满行时自动换行 */
+	white-space: break-spaces;
 }
 
 :root.dark .ws-preview {

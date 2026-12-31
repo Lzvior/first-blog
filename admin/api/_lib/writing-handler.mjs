@@ -401,6 +401,39 @@ export async function handleWritingRequest(
       return json(buildSessionInfo(env));
     }
 
+    if (request.method === 'GET' && route.startsWith('/images/')) {
+      const rel = route.slice('/images/'.length);
+      const segments = rel.split('/').filter(Boolean);
+      if (
+        segments.length < 2 ||
+        segments.some((s) => s === '.' || s === '..' || s.includes('\\'))
+      ) {
+        return fail('Invalid image path', 400);
+      }
+      const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
+      const mimeByExt = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+        '.avif': 'image/avif',
+        '.gif': 'image/gif',
+      };
+      const contentType = mimeByExt[ext];
+      if (!contentType) return fail('Unsupported image type', 400);
+      if (!isServerStorage(env)) return fail('Not found', 404);
+      const store = await createServerStore(env);
+      const raw = await store.readBinary(`src/content/posts/image/${segments.join('/')}`);
+      if (!raw) return fail('Image not found', 404);
+      return new Response(raw, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'private, max-age=300',
+        },
+      });
+    }
+
     if (route === '/site-settings/sync') {
       if (request.method !== 'POST') return fail('Method not allowed', 405);
       const body = (await readJson(request)) || {};
