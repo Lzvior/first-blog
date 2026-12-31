@@ -228,6 +228,7 @@ let writingRef = $state<{
 	isInEditor: () => boolean;
 	hasUnsavedChanges: () => boolean;
 	saveCurrentPost: () => Promise<boolean>;
+	clearDraft: () => void;
 	exitEditor: () => void;
 } | null>(null);
 const deployDirty = $derived(
@@ -796,12 +797,15 @@ function acceptRepositoryConfig() {
 async function switchPage(id: string) {
 	if (writingRef?.hasUnsavedChanges()) {
 		const save = confirm(
-			"有未保存的文章内容。点“确定”保存后离开，点“取消”留在当前页面。",
+			"有未保存的文章内容。点“确定”保存后离开，点“取消”放弃修改并离开。",
 		);
-		// 取消则留在编辑器，不能把页面切走
-		if (!save) return;
-		const saved = await writingRef.saveCurrentPost();
-		if (!saved) return;
+		if (save) {
+			const saved = await writingRef.saveCurrentPost();
+			if (!saved) return;
+		} else {
+			// 放弃修改，直接清空暂存，模拟“退出”
+			writingRef.clearDraft();
+		}
 		writingRef.exitEditor();
 	}
 	active = resolveAdminPage("#" + id);

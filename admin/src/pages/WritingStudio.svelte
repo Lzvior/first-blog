@@ -151,6 +151,12 @@ let editorEl: HTMLTextAreaElement | undefined = $state();
 let coverFileInput: HTMLInputElement | undefined = $state();
 let uploadingCover = $state(false);
 let coverUploadError = $state("");
+let imagePanelOpen = $state(false);
+let bodyImageAlt = $state("");
+let bodyImageUrl = $state("");
+let bodyImageFileInput: HTMLInputElement | undefined = $state();
+let uploadingBodyImage = $state(false);
+let bodyImageError = $state("");
 
 const previewHtml = $derived(
 	sanitizeMarkdownHtml(studioMarked.parse(content) as string),
@@ -537,6 +543,69 @@ async function uploadCover(event: Event) {
 	}
 }
 
+function insertBodyImage(url: string, altText = bodyImageAlt) {
+	const el = editorEl;
+	const trimmedUrl = url.trim();
+	if (!el || !trimmedUrl) return;
+	const { selectionStart: s, selectionEnd: e, value } = el;
+	const selected = value.slice(s, e);
+	const alt = altText.trim() || selected || "图片";
+	const markdown = `![${alt}](${trimmedUrl})`;
+	content = value.slice(0, s) + markdown + value.slice(e);
+	imagePanelOpen = false;
+	bodyImageUrl = "";
+	bodyImageAlt = "";
+	bodyImageError = "";
+	refocusEditor(el, s + markdown.length, s + markdown.length);
+}
+
+async function uploadBodyImage(event: Event) {
+	const input = event.currentTarget as HTMLInputElement;
+	const file = input.files?.[0];
+	if (!file || uploadingBodyImage) return;
+	if (file.size > 3 * 1024 * 1024) {
+		bodyImageError = "图片不能超过 3 MiB";
+		input.value = "";
+		return;
+	}
+
+	bodyImageError = "";
+	uploadingBodyImage = true;
+	try {
+		const dataUrl = await new Promise<string>((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result as string);
+			reader.onerror = () => reject(new Error("read failed"));
+			reader.readAsDataURL(file);
+		});
+		const res = await fetch("/api/writing/images/", {
+			method: "POST",
+			headers: authHeaders(),
+			body: JSON.stringify({ slug: form.slug, dataUrl }),
+		});
+		if (res.status === 401) {
+			handleSessionExpired();
+			return;
+		}
+		const data = await res
+			.json()
+			.catch(() => ({}) as { error?: string; image?: string });
+		if (!res.ok) {
+			bodyImageError = data.error || `图片上传失败（HTTP ${res.status}）`;
+			return;
+		}
+		if (data.image) {
+			const fallbackAlt = file.name.replace(/\.[^.]+$/, "");
+			insertBodyImage(data.image, bodyImageAlt.trim() || fallbackAlt);
+		}
+	} catch {
+		bodyImageError = "图片上传失败，请重试";
+	} finally {
+		uploadingBodyImage = false;
+		input.value = "";
+	}
+}
+
 async function savePost(intent: PostIntent = "save"): Promise<string | null> {
 	if (!canSave || saving) return null;
 	saving = true;
@@ -741,8 +810,18 @@ export function hasUnsavedChanges(): boolean {
 
 export async function saveCurrentPost(): Promise<boolean> {
 	if (view !== "editor") return true;
-	const saved = await savePost();
+	const saved = await savePost("save");
 	return Boolean(saved);
+}
+
+export function clearDraft(): void {
+	if (view !== "editor") return;
+	try {
+		removeLocalBuffer(localStorage, bufferKey());
+	} catch {
+		/* 忽略不可用的浏览器存储 */
+	}
+	bufferEnabled = false;
 }
 
 export function exitEditor(): void {
@@ -1139,9 +1218,13 @@ onMount(() => {
 					<Link2 size={16} />
 				</button>
 				<button
+					type="button"
 					class="ws-tool"
-					onclick={() => insertWrap("![", "](./image/" + (form.slug || "slug") + ".assets/xxx.webp)", "图片描述")}
-					title="图片（请先把图片放到对应目录）"
+					onclick={() => {
+						imagePanelOpen = !imagePanelOpen;
+						bodyImageError = "";
+					}}
+					title="插入图片（上传或填写链接）"
 				>
 					<ImageIcon size={16} />
 				</button>
@@ -1164,6 +1247,63 @@ onMount(() => {
 					</button>
 				</div>
 			</div>
+
+			{#if imagePanelOpen}
+				<div class="mb-3 rounded-lg border border-black/10 bg-black/[0.02] p-3 dark:border-white/10 dark:bg-white/[0.03]">
+					<div class="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_12rem_auto]">
+						<input
+							class="ws-input"
+							bind:value={bodyImageUrl}
+							placeholder="填写图片链接（https://... 或 ./image/...）"
+						/>
+						<input
+							class="ws-input"
+							bind:value={bodyImageAlt}
+							placeholder="图片描述（可选）"
+						/>
+						<div class="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								class="btn-regular h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm"
+								disabled={!bodyImageUrl.trim()}
+								onclick={() => insertBodyImage(bodyImageUrl)}
+							>
+								插入链接
+							</button>
+							<input
+								bind:this={bodyImageFileInput}
+								type="file"
+								accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+								class="sr-only"
+								aria-label="上传正文图片"
+								onchange={uploadBodyImage}
+							/>
+							<button
+								type="button"
+								class="btn-plain h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm"
+								disabled={uploadingBodyImage || !form.slug}
+								title={!form.slug ? "请先填写文件名 slug" : "上传本地图片并插入"}
+								onclick={() => bodyImageFileInput?.click()}
+							>
+								{uploadingBodyImage ? "上传中…" : "本地上传"}
+							</button>
+							<button
+								type="button"
+								class="h-9 shrink-0 whitespace-nowrap px-2 text-xs text-black/55 hover:text-(--primary) dark:text-white/55"
+								onclick={() => (imagePanelOpen = false)}
+							>
+								取消
+							</button>
+						</div>
+					</div>
+					{#if !form.slug}
+						<p class="ws-field-hint mt-1.5">提示：本地上传需要先填写文件名 slug；填写在线链接可直接插入。</p>
+					{/if}
+					{#if bodyImageError}
+						<p class="ws-field-error mt-1.5">{bodyImageError}</p>
+					{/if}
+				</div>
+			{/if}
 
 			<div class="ws-body-grid">
 				<div class="ws-pane is-active" class:is-active={mobilePane === "edit"} data-pane="edit">
