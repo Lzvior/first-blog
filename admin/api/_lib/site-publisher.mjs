@@ -41,9 +41,25 @@ export function createSitePublisher({
 
   async function prune() {
     const entries = await fs.readdir(releasesDir, { withFileTypes: true }).catch(() => []);
-    const directories = entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
-    const stale = directories.slice(0, Math.max(0, directories.length - keep));
-    for (const name of stale) {
+    const directories = await Promise.all(
+      entries
+        .filter(entry => entry.isDirectory())
+        .map(async entry => ({
+          name: entry.name,
+          mtimeMs: (await fs.stat(path.join(releasesDir, entry.name))).mtimeMs,
+        })),
+    );
+    // 当前线上版本不可被清理；旧版本按目录时间排序，不能按版本名字典序
+    // （build-* 会排在 manual-* 前面，之前因此把刚发布的 build 当成最旧版本删掉）。
+    const active = await fs.readlink(currentLink).catch(() => '');
+    const activeName = active ? path.basename(path.resolve(releasesDir, active)) : '';
+    const excess = Math.max(0, directories.length - Math.max(1, keep));
+    if (!excess) return;
+    const stale = directories
+      .filter(entry => entry.name !== activeName)
+      .sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name))
+      .slice(0, excess);
+    for (const { name } of stale) {
       await fs.rm(path.join(releasesDir, name), { recursive: true, force: true });
     }
   }

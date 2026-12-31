@@ -10,20 +10,22 @@ import {
 	FileText,
 	Heart,
 	Images,
-	LayoutDashboard,
-	Link,
-	ListTodo,
-	LogOut,
-	MapPin,
-	Menu,
-	Monitor,
-	Moon,
-	NotebookPen,
-	Plus,
-	RefreshCw,
-	Rss,
-	Settings,
-	Sun,
+  LayoutDashboard,
+  Link,
+  ListTodo,
+  LogOut,
+  MapPin,
+  Menu,
+  Monitor,
+  Moon,
+  NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RefreshCw,
+  Rss,
+  Settings,
+  Sun,
 } from "lucide-svelte";
 import { onMount, tick } from "svelte";
 import {
@@ -51,11 +53,13 @@ import WritingStudio from "./WritingStudio.svelte";
 
 let {
 	avatarUrl = "/assets/images/logo-nocticur.png",
+	policeIcon = "/assets/images/备案图标.png",
 	siteUrl = "/",
 	darkTheme = "github-dark",
 	lightTheme = "github-light",
 } = $props<{
 	avatarUrl?: string;
+	policeIcon?: string;
 	siteUrl?: string;
 	darkTheme?: string;
 	lightTheme?: string;
@@ -191,6 +195,7 @@ let accountOpen = $state(false);
 let themeOpen = $state(false);
 let theme = $state<"dark" | "light" | "system">("system");
 let mobileOpen = $state(false);
+let sidebarCollapsed = $state(false);
 let motionAllowed = $state(false);
 let pageVisible = $state(true);
 let announcementView = $state<"edit" | "preview">("edit");
@@ -218,6 +223,13 @@ let deployMessage = $state("");
 let manualSyncing = $state(false);
 let manualSyncMessage = $state("");
 let manualSyncCommitUrl = $state("");
+let writingRef = $state<{
+	openNewPost: () => Promise<void>;
+	isInEditor: () => boolean;
+	hasUnsavedChanges: () => boolean;
+	saveCurrentPost: () => Promise<boolean>;
+	exitEditor: () => void;
+} | null>(null);
 const deployDirty = $derived(
 	Boolean(
 		siteSettings &&
@@ -782,6 +794,16 @@ function acceptRepositoryConfig() {
 	}
 }
 async function switchPage(id: string) {
+	if (writingRef?.hasUnsavedChanges()) {
+		const save = confirm(
+			"有未保存的文章内容。点“确定”保存后离开，点“取消”留在当前页面。",
+		);
+		// 取消则留在编辑器，不能把页面切走
+		if (!save) return;
+		const saved = await writingRef.saveCurrentPost();
+		if (!saved) return;
+		writingRef.exitEditor();
+	}
 	active = resolveAdminPage("#" + id);
 	mobileOpen = false;
 	accountOpen = false;
@@ -790,6 +812,13 @@ async function switchPage(id: string) {
 	await tick();
 	history.replaceState(history.state, "", "#" + active);
 	window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+// 工作台「新建文章」直接进入写作页并打开空白编辑器，而不是停在文章列表
+async function startNewPost() {
+	await switchPage("writing");
+	await tick();
+	await writingRef?.openNewPost();
 }
 $effect(() => {
 	if (!settingsReady) return;
@@ -823,12 +852,14 @@ onMount(() => {
 	} catch {
 		bufferMessage = "浏览器存储不可用，当前编辑仍保留在内存。";
 	}
-	try {
-		const stored = localStorage.getItem("firefly-admin-theme");
-		if (stored === "dark" || stored === "light" || stored === "system")
-			theme = stored;
-		sessionStorage.removeItem("firefly-writing-auth");
-	} catch {
+  try {
+    const stored = localStorage.getItem("firefly-admin-theme");
+    if (stored === "dark" || stored === "light" || stored === "system")
+      theme = stored;
+    sidebarCollapsed =
+      localStorage.getItem("firefly-admin-sidebar-collapsed") === "1";
+    sessionStorage.removeItem("firefly-writing-auth");
+  } catch {
 		/* Theme and editor memory remain available. */
 	}
 	applyTheme(theme, false);
@@ -891,7 +922,7 @@ onMount(() => {
 	window.addEventListener(
 		"beforeunload",
 		(event) => {
-			if (settingsDirty || hasRecovery) {
+			if (settingsDirty || hasRecovery || writingRef?.hasUnsavedChanges()) {
 				event.preventDefault();
 				event.returnValue = "";
 			}
@@ -937,7 +968,7 @@ onMount(() => {
 {/if}
 
 {#if workspaceMounted}
-  <div class="admin-shell" inert={!authenticated} aria-hidden={!authenticated ? "true" : undefined}>
+  <div class="admin-shell" class:is-collapsed={sidebarCollapsed} inert={!authenticated} aria-hidden={!authenticated ? "true" : undefined}>
     <aside class:open={mobileOpen} class="admin-sidebar">
       <a class="admin-brand" href={siteUrl} data-no-swup aria-label="返回博客">
         <span class="admin-brand-mark"><LayoutDashboard size={22} strokeWidth={1.6} /></span>
@@ -975,6 +1006,10 @@ onMount(() => {
             <button aria-pressed={theme === "system"} onclick={() => chooseTheme("system")}><Monitor size={15} />跟随系统</button>
           </div>
         {/if}
+        <div class="admin-beian">
+          <a href="https://beian.miit.gov.cn/#/Integrated/index" target="_blank" rel="noreferrer">豫ICP备2026068159号-1</a>
+          <a href="https://beian.mps.gov.cn/#/query/webSearch?code=41010502008313" target="_blank" rel="noreferrer"><img class="admin-beian-icon" src={policeIcon} alt="" width="13" height="14" />豫公网安备41010502008313号</a>
+        </div>
       </div>
     </aside>
     {#if mobileOpen}<button class="admin-backdrop" aria-label="关闭菜单" onclick={() => mobileOpen = false}></button>{/if}
@@ -982,13 +1017,16 @@ onMount(() => {
       <header class="admin-topbar" class:motion={motionAllowed} class:paused={!pageVisible}>
         <div class="admin-sky" aria-hidden="true"><div class="admin-stars"></div><div class="admin-aurora admin-aurora-one"></div><div class="admin-aurora admin-aurora-two"></div></div>
         <button class="admin-menu-button" aria-label="打开导航" onclick={() => mobileOpen = true}><Menu size={21} /></button>
+        <button class="admin-collapse-button" aria-label={sidebarCollapsed ? "展开侧栏" : "收起侧栏"} aria-pressed={sidebarCollapsed} onclick={() => { sidebarCollapsed = !sidebarCollapsed; try { localStorage.setItem("firefly-admin-sidebar-collapsed", sidebarCollapsed ? "1" : "0"); } catch { /* 存储不可用不影响使用 */ } }}>
+          {#if sidebarCollapsed}<PanelLeftOpen size={19} />{:else}<PanelLeftClose size={19} />{/if}
+        </button>
       </header>
       <div class="admin-content">
         {#if preview}<p class="admin-preview-note" role="status">本地预览 · 已跳过密码，可浏览和试填；保存需正常登录。</p>{/if}
         <section id="admin-dashboard" hidden={active !== "dashboard"} class="admin-section">
           <div class="admin-heading">
             <div><p class="admin-eyebrow">OVERVIEW</p><h1>工作台</h1><p class="admin-muted">写下想法，有序记录，持续更新。</p></div>
-            <div class="admin-actions"><button class="admin-secondary" disabled={loading} onclick={() => void load()}><RefreshCw size={15} />{loading ? "正在读取…" : "重新读取数据"}</button><button class="admin-primary" onclick={() => void switchPage("writing")}><Plus size={16} />新建文章</button></div>
+            <div class="admin-actions"><button class="admin-secondary" disabled={loading} onclick={() => void load()}><RefreshCw size={15} />{loading ? "正在读取…" : "重新读取数据"}</button><button class="admin-primary" onclick={() => void startNewPost()}><Plus size={16} />新建文章</button></div>
           </div>
           <p class="admin-hint admin-refresh-hint">重新读取文章、规划摘要和配置；不会发布内容或清除正文编辑。</p>
           <div class="admin-stats" aria-busy={loading}><article><span>文章总数</span><strong>{dashboardReady ? posts.length : "—"}</strong><small>包含已发布与草稿</small></article><article><span>草稿</span><strong>{dashboardReady ? posts.filter(post => post.draft).length : "—"}</strong><small>等待继续编辑</small></article><article><span>规划记录</span><strong>{dashboardReady ? routines.length : "—"}</strong><small>来自规划记录</small></article></div>
@@ -1026,7 +1064,7 @@ onMount(() => {
 
         <section id="admin-writing" hidden={active !== "writing"} class="admin-section admin-tools">
           <div class="admin-section-title"><div><p class="admin-eyebrow">CONTENT</p><h2>文章管理</h2></div><button class="admin-link" onclick={() => void switchPage("dashboard")}>返回工作台</button></div>
-          <WritingStudio {authenticated} embedded={true} isActive={active === "writing" && authenticated} onsessionexpired={sessionExpired} />
+          <WritingStudio bind:this={writingRef} {authenticated} embedded={true} isActive={active === "writing" && authenticated} onsessionexpired={sessionExpired} />
         </section>
         <section id="admin-records" hidden={!isContentModule(active)} class="admin-section admin-tools">
           <div class="admin-section-title"><div><p class="admin-eyebrow">CONTENT</p><h2>{contentModules.find(item => item.id === recordsModule)?.label || "内容管理"}</h2></div></div>
@@ -1208,6 +1246,10 @@ onMount(() => {
   .admin-account-menu { position:absolute;bottom:57px;left:0;right:0;background:var(--a-panel);border:1px solid var(--a-border);border-radius:9px;padding:5px;box-shadow:0 12px 30px #0004;z-index:30 }
   .admin-account-menu button { display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;color:var(--a-text);padding:10px;text-align:left;border-radius:6px;cursor:pointer;font-size:13px }
   .admin-account-menu button:hover,.admin-account-menu button[aria-pressed=true] { background:var(--a-selected);color:var(--a-accent) }
+  .admin-beian { display:flex;flex-direction:column;gap:3px;margin-top:10px;padding-top:10px;border-top:1px solid var(--a-border) }
+  .admin-beian a { display:inline-flex;align-items:center;gap:5px;color:var(--a-muted);font-size:10.5px;line-height:1.5;text-decoration:none;white-space:nowrap }
+  .admin-beian :global(.admin-beian-icon) { width:13px;height:14px;object-fit:contain;flex-shrink:0 }
+  .admin-beian a:hover { color:var(--a-accent) }
   .admin-main { flex:1;min-width:0;overflow-anchor:none }
   .admin-topbar { height:66px;position:sticky;top:0;border-bottom:1px solid var(--a-border);display:flex;align-items:center;padding:0 24px;background:var(--a-bg);z-index:10;isolation:isolate }
   .admin-sky { position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1 }
@@ -1218,6 +1260,8 @@ onMount(() => {
   .paused .admin-aurora { animation-play-state:paused }
   @keyframes aurora-drift { from { transform:translateX(-2%) rotate(-6deg);opacity:.16 } to { transform:translateX(3%) rotate(4deg);opacity:.28 } }
   .admin-menu-button { display:none;border:1px solid var(--a-border);border-radius:8px;background:var(--a-panel);color:var(--a-text);width:35px;height:35px;cursor:pointer;align-items:center;justify-content:center }
+  .admin-collapse-button { display:flex;border:1px solid var(--a-border);border-radius:8px;background:var(--a-panel);color:var(--a-muted);width:35px;height:35px;cursor:pointer;align-items:center;justify-content:center;transition:color .18s,border-color .18s }
+  .admin-collapse-button:hover { border-color:var(--a-accent);color:var(--a-accent) }
   .admin-content { max-width:1440px;margin:auto;padding:32px 32px 64px }
   .admin-section[hidden],#admin-comparison[hidden] { display:none!important }
   .admin-heading,.admin-section-title,.admin-panel-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:18px }
@@ -1302,5 +1346,8 @@ onMount(() => {
   @media(max-width:1100px) { .admin-deploy-options { grid-template-columns:1fr }.admin-announcement-workspace { grid-template-columns:1fr }.admin-preview-tabs { display:flex }.admin-announcement-preview { display:none;position:static }.show-preview .admin-announcement-preview { display:block }.show-preview .admin-announcement-editor { display:none }.admin-grid { grid-template-columns:1fr }.admin-side-stack { grid-template-columns:repeat(2,minmax(0,1fr)) } }
   @media(max-width:980px) { .admin-sidebar { width:208px;flex-basis:208px }.admin-content { padding:28px 22px }.admin-heading { flex-wrap:wrap }.admin-topbar { padding:0 22px } }
   @media(max-width:680px) { .admin-sidebar { position:fixed;left:-250px;top:0;width:240px;flex-basis:240px;transition:left .18s }.admin-sidebar.open { left:0 }.admin-backdrop { display:block;position:fixed;inset:0;background:#0008;border:0;z-index:15 }.admin-menu-button { display:flex }.admin-topbar { height:58px;padding:0 16px }.admin-content { padding:24px 16px 50px }.admin-heading h1 { font-size:27px }.admin-actions { margin-top:10px }.admin-stats { grid-template-columns:1fr }.admin-table-head { display:none }.admin-row { grid-template-columns:minmax(0,1fr) auto }.admin-row>span:nth-child(2),.admin-row>span:nth-child(4) { display:none }.admin-row b { display:none }.admin-side-stack,.admin-settings-grid { grid-template-columns:1fr }.admin-section-title { display:block }.admin-resume { display:block }.admin-resume .admin-secondary { margin-top:16px }.admin-fields { grid-template-columns:1fr }.admin-panel { padding:18px }.admin-item-heading { flex-wrap:wrap }.admin-item-actions { margin-left:auto }.admin-toast { right:16px;bottom:16px }.admin-announcement-editor input { font-size:16px } }
-  @media(prefers-reduced-motion:reduce) { .admin-aurora { animation:none!important }.admin-sidebar { transition:none } }
+ /* 侧栏收起：桌面/平板生效，移动端仍走抽屉，故放在宽度断点之后覆盖固定宽度 */
+ @media(min-width:681px) { .admin-shell.is-collapsed .admin-sidebar { width:0;flex-basis:0;padding-inline:0;overflow:hidden;border-right-color:transparent } .admin-shell.is-collapsed .admin-sidebar>* { visibility:hidden } .admin-shell.is-collapsed .admin-sidebar { pointer-events:none } }
+ @media(max-width:680px) { .admin-collapse-button { display:none } }
+ @media(prefers-reduced-motion:reduce) { .admin-aurora { animation:none!important }.admin-sidebar { transition:none } }
 </style>

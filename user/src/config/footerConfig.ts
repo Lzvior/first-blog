@@ -28,10 +28,10 @@ export const footerConfig: FooterConfig = {
 	// 备案信息（icp/police 留空则不显示对应条目）
 	beian: {
 		icp: "豫ICP备2026068159号-1",
-		police: "公安备案号待填写",
+		police: "豫公网安备41010502008313号",
 		policeIcon: "/assets/images/备案图标.png",
 		icpUrl: "https://beian.miit.gov.cn/#/Integrated/index",
-		policeUrl: "https://beian.mps.gov.cn/#/query/webSearch?code=44060602003342",
+		policeUrl: "https://beian.mps.gov.cn/#/query/webSearch?code=41010502008313",
 	},
 
 	// Powered by 信息

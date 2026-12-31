@@ -21,8 +21,19 @@ import {
 	Trash2,
 	X,
 } from "lucide-svelte";
-import { marked } from "marked";
+import { Marked } from "marked";
 import { onMount } from "svelte";
+
+const studioMarked = new Marked({
+	gfm: true,
+	breaks: true,
+	tokenizer: {
+		// 禁用 4 空格缩进代码块，避免正文前多敲空格被当成代码块；保留 ``` 围栏代码块
+		code() {
+			return undefined;
+		},
+	},
+});
 import {
 	buildPostMutation,
 	getTabBufferKey,
@@ -142,7 +153,7 @@ let uploadingCover = $state(false);
 let coverUploadError = $state("");
 
 const previewHtml = $derived(
-	sanitizeMarkdownHtml(marked.parse(content) as string),
+	sanitizeMarkdownHtml(studioMarked.parse(content) as string),
 );
 const allCategories = $derived([
 	...new Set(posts.map((p) => p.category).filter(Boolean)),
@@ -166,23 +177,6 @@ function todayStr(): string {
 	const d = new Date();
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-
-function deriveSlug(title: string): string {
-	return title
-		.trim()
-		.toLowerCase()
-		.replace(/[_\s]+/g, "-")
-		.replace(/[^\p{L}\p{N}.-]+/gu, "")
-		.replace(/-{2,}/g, "-")
-		.replace(/^[-.]+|[-.]+$/g, "");
-}
-
-// 标题变化时自动推导文件名 slug（用户手动改过就不再覆盖）
-$effect(() => {
-	if (!slugTouched && !editingFile) {
-		form.slug = deriveSlug(form.title);
-	}
-});
 
 $effect(() => {
 	if (
@@ -666,9 +660,11 @@ function onTagKeydown(event: KeyboardEvent) {
 
 // --- 工具栏插入 ---
 function refocusEditor(el: HTMLTextAreaElement, start: number, end: number) {
+	const prevScroll = el.scrollTop;
 	requestAnimationFrame(() => {
-		el.focus();
+		el.focus({ preventScroll: true });
 		el.setSelectionRange(start, end);
+		el.scrollTop = prevScroll;
 	});
 }
 
@@ -707,6 +703,50 @@ function insertCodeBlock() {
 	const snippet = "\n```ts\n" + selected + "\n```\n";
 	content = value.slice(0, s) + snippet + value.slice(e);
 	refocusEditor(el, s + snippet.length, s + snippet.length);
+}
+
+// --- 左右对照滚动 ---
+let previewEl: HTMLElement | undefined = $state();
+let syncingScroll = false;
+
+function syncEditorScroll(source: "editor" | "preview") {
+	if (syncingScroll || !editorEl || !previewEl) return;
+	const from = source === "editor" ? editorEl : previewEl;
+	const to = source === "editor" ? previewEl : editorEl;
+	const maxFrom = from.scrollHeight - from.clientHeight;
+	const maxTo = to.scrollHeight - to.clientHeight;
+	if (maxFrom <= 0 || maxTo <= 0) return;
+	syncingScroll = true;
+	to.scrollTop = (from.scrollTop / maxFrom) * maxTo;
+	requestAnimationFrame(() => {
+		syncingScroll = false;
+	});
+}
+
+// --- 供工作台/侧栏调用：进入新建、离开前确认、保存 ---
+export async function openNewPost() {
+	if (view === "login") await initializeWorkspace();
+	openCreate();
+}
+
+export function isInEditor(): boolean {
+	return view === "editor";
+}
+
+export function hasUnsavedChanges(): boolean {
+	if (view !== "editor") return false;
+	// 与自动暂存同一判据：内容与基线不同才算有未保存改动
+	return JSON.stringify(editorState()) !== baseline;
+}
+
+export async function saveCurrentPost(): Promise<boolean> {
+	if (view !== "editor") return true;
+	const saved = await savePost();
+	return Boolean(saved);
+}
+
+export function exitEditor(): void {
+	if (view === "editor") view = "list";
 }
 
 onMount(() => {
@@ -1131,6 +1171,7 @@ onMount(() => {
 						class="ws-editor"
 						bind:this={editorEl}
 						bind:value={content}
+						onscroll={() => syncEditorScroll("editor")}
 						placeholder="用 Markdown 书写正文…（Ctrl / Cmd + S 快速保存）"
 						spellcheck="false"
 					></textarea>
@@ -1140,7 +1181,7 @@ onMount(() => {
 					class:is-active={mobilePane === "preview"}
 					data-pane="preview"
 				>
-					<div class="ws-preview">
+					<div class="ws-preview" bind:this={previewEl} onscroll={() => syncEditorScroll("preview")}>
 						{#if content.trim()}
 							{@html previewHtml}
 						{:else}
@@ -1174,12 +1215,12 @@ onMount(() => {
 						{saving ? "保存中…" : originalDraft ? "保存草稿" : "更新发布"}
 					</button>
 					{#if originalDraft}
-						<button class="btn-regular h-10 rounded-lg px-4" disabled={!canSave || saving} onclick={() => savePost("publish")}>发布文章</button>
+						<button class="btn-regular h-10 shrink-0 whitespace-nowrap rounded-lg px-4" disabled={!canSave || saving} onclick={() => savePost("publish")}>发布文章</button>
 					{:else}
-						<button class="ws-action h-10 px-4" disabled={saving} onclick={() => { if (confirm("确认撤下这篇文章并保存为草稿？")) void savePost("withdraw"); }}>撤下文章</button>
+						<button class="ws-action h-10 shrink-0 whitespace-nowrap px-4" disabled={saving} onclick={() => { if (confirm("确认撤下这篇文章并保存为草稿？")) void savePost("withdraw"); }}>撤下文章</button>
 					{/if}
 					<button
-						class="flex h-10 items-center rounded-lg px-4 text-sm text-black/55 transition hover:text-(--primary) dark:text-white/55"
+						class="flex h-10 shrink-0 whitespace-nowrap items-center rounded-lg px-4 text-sm text-black/55 transition hover:text-(--primary) dark:text-white/55"
 						onclick={() => loadList()}
 					>
 						取消返回

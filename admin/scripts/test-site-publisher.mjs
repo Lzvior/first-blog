@@ -87,3 +87,42 @@ test('only the most recent releases are retained', async () => {
     await fs.rm(dirs.root, { recursive: true, force: true });
   }
 });
+
+test('a newly published build-* release is kept even when manual-* releases sort after it', async () => {
+  const dirs = await workspace();
+  const manualNames = [
+    'manual-20261224T130137Z',
+    'manual-20261224T140118Z',
+    'manual-20261224T150620Z',
+  ];
+  const now = Date.now() / 1000;
+  for (const [index, name] of manualNames.entries()) {
+    const dir = path.join(dirs.releases, name);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'index.html'), name);
+    const time = new Date((now - 3600 + index * 60) * 1000);
+    await fs.utimes(dir, time, time);
+  }
+  const version = 'build-2026-12-29T13-10-51-563Z-57789';
+  const publisher = createSitePublisher({
+    releasesDir: dirs.releases,
+    currentLink: dirs.current,
+    keep: 3,
+    build: async outputDir => {
+      await fs.mkdir(outputDir, { recursive: true });
+      await fs.writeFile(path.join(outputDir, 'index.html'), 'new build');
+      return { version };
+    },
+  });
+  try {
+    const result = await publisher.publish({ reason: 'save' });
+    assert.equal(result.version, version);
+    const releases = await fs.readdir(dirs.releases);
+    assert.equal(releases.length, 3);
+    assert.ok(releases.includes(version), '刚发布的 build-* 版本不能被清理');
+    assert.equal(await fs.readFile(path.join(dirs.current, 'index.html'), 'utf8'), 'new build');
+    assert.equal(await fs.readFile(path.join(dirs.releases, version, 'index.html'), 'utf8'), 'new build');
+  } finally {
+    await fs.rm(dirs.root, { recursive: true, force: true });
+  }
+});
