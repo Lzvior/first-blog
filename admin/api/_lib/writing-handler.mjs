@@ -46,7 +46,7 @@ const GITHUB_API = 'https://api.github.com';
 const GITHUB_TIMEOUT_MS = 30 * 1000;
 const DEFAULT_POSTS_DIR = 'src/content/posts';
 const LIST_SKIP_DIRS = new Set(['assets', 'image', 'node_modules']);
-const READ_CONCURRENCY = 8;
+const READ_CONCURRENCY = 4;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -175,6 +175,7 @@ async function resolveGithubBranch(repo, token, configuredBranch) {
     '仓库不存在或 Token 无权访问',
   );
   const branch = data.default_branch || 'main';
+  if (defaultBranchCache.size >= 64) defaultBranchCache.clear();
   defaultBranchCache.set(repo, branch);
   return branch;
 }
@@ -353,7 +354,7 @@ async function createServerStore(env) {
 export async function handleWritingRequest(
   request,
   env = process.env,
-  { routeOverride } = {},
+  { routeOverride, clientAddress } = {},
 ) {
   try {
     const url = new URL(request.url);
@@ -372,7 +373,9 @@ export async function handleWritingRequest(
       if (!resolvePasswordHash(env)) {
         return fail('请先配置 WRITING_PASSWORD 或 WRITING_PASSWORD_HASH', 503);
       }
-      const retryAfter = loginLimiter.consume(loginClient(request, env));
+      const retryAfter = loginLimiter.consume(
+        loginClient(request, env, { clientAddress }),
+      );
       if (retryAfter) {
         return json({ error: '登录尝试过多，请稍后重试' }, 429, {
           'Retry-After': String(retryAfter),
@@ -402,15 +405,29 @@ export async function handleWritingRequest(
     }
 
     if (request.method === 'GET' && route.startsWith('/images/')) {
-      const rel = route.slice('/images/'.length);
-      const segments = rel.split('/').filter(Boolean);
+      const rawSegments = route.slice('/images/'.length).split('/').filter(Boolean);
+      let segments;
+      try {
+        segments = rawSegments.map((s) => decodeURIComponent(s));
+      } catch {
+        return fail('Invalid image path', 400);
+      }
       if (
         segments.length < 2 ||
-        segments.some((s) => s === '.' || s === '..' || s.includes('\\'))
+        segments.some(
+          (s) =>
+            s === '.' ||
+            s === '..' ||
+            s.includes('\\') ||
+            s.includes('/') ||
+            s.includes('\0'),
+        )
       ) {
         return fail('Invalid image path', 400);
       }
-      const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
+      const rel = segments.join('/');
+      const dotIndex = rel.lastIndexOf('.');
+      const ext = dotIndex >= 0 ? rel.slice(dotIndex).toLowerCase() : '';
       const mimeByExt = {
         '.jpg': 'image/jpeg',
         '.jpeg': 'image/jpeg',
@@ -421,15 +438,24 @@ export async function handleWritingRequest(
       };
       const contentType = mimeByExt[ext];
       if (!contentType) return fail('Unsupported image type', 400);
-      if (!isServerStorage(env)) return fail('Not found', 404);
-      const store = await createServerStore(env);
-      const raw = await store.readBinary(`src/content/posts/image/${segments.join('/')}`);
+      const imagePath = `src/content/posts/image/${rel}`;
+      let store;
+      if (isServerStorage(env)) {
+        store = await createServerStore(env);
+      } else {
+        // 仓库模式（GitHub/CNB）同样需要预览图片：由服务端凭 Token 读取后返回字节流。
+        const ready = requireStorageReady(cfg);
+        store = await createRepositoryStore(env, ready);
+      }
+      const raw = await store.readBinary(imagePath);
       if (!raw) return fail('Image not found', 404);
       return new Response(raw, {
         status: 200,
         headers: {
           'Content-Type': contentType,
           'Cache-Control': 'private, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'",
         },
       });
     }
@@ -690,8 +716,10 @@ export async function handleWritingRequest(
         ready.token,
         ready.branch,
       );
+      // 与预览读取保持一致：仓库设置了子目录前缀时，图片也要写进该前缀下。
+      const gitRemotePath = repoPath(env, remotePath);
       const put = await githubFetch(
-        `/repos/${ready.repo}/contents/${remotePath
+        `/repos/${ready.repo}/contents/${gitRemotePath
           .split('/')
           .map(encodeURIComponent)
           .join('/')}`,
@@ -707,6 +735,85 @@ export async function handleWritingRequest(
       );
       await ghData(put, '图片上传失败');
       return json({ image: `./image/${upload.slug}.assets/${fileName}` });
+    }
+
+    if (request.method === 'DELETE' && route === '/images') {
+      const body = (await readJson(request)) || {};
+      // 兼容前端传入 /api/writing/images/... 与 (./)image/... 两种形式，统一归一化为 image/...
+      const rawImage = String(body.image || '').trim();
+      const normalized = rawImage.startsWith('/api/writing/images/')
+        ? `image/${rawImage.slice('/api/writing/images/'.length).replace(/^\/+/, '')}`
+        : rawImage.replace(/^\.\//, '').replace(/^\/+/, '');
+      let segments;
+      try {
+        segments = normalized
+          .split('/')
+          .filter(Boolean)
+          .map((s) => decodeURIComponent(s));
+      } catch {
+        return fail('Invalid image path', 400);
+      }
+      if (
+        segments.length < 3 ||
+        segments[0] !== 'image' ||
+        segments.some(
+          (s) =>
+            s === '.' ||
+            s === '..' ||
+            s.includes('\\') ||
+            s.includes('/') ||
+            s.includes('\0'),
+        )
+      ) {
+        return fail('只能删除文章引用的图片路径', 400);
+      }
+      const image = segments.join('/');
+      if (!/\.(jpe?g|png|webp|avif|gif)$/i.test(image)) {
+        return fail('Unsupported image type', 400);
+      }
+      const remotePath = `src/content/posts/${image}`;
+      if (isServerStorage(env)) {
+        const store = await createServerStore(env);
+        const current = await store.read(remotePath);
+        if (!current) return fail('图片不存在或已被删除', 404);
+        await store.write(remotePath, null, current.version);
+        return json({ ok: true, storage: 'server' });
+      }
+      const ready = requireStorageReady(cfg);
+      if (ready.provider === 'cnb') {
+        const store = await createRepositoryStore(env, ready);
+        const current = await store.read(remotePath);
+        if (!current) return fail('图片不存在或已被删除', 404);
+        await store.write(remotePath, null, current.version, `删除文章图片：${image}`);
+        return json({ ok: true, storage: 'repo', provider: 'cnb' });
+      }
+      const branch = await resolveGithubBranch(ready.repo, ready.token, ready.branch);
+      const current = await githubFetch(
+        `/repos/${ready.repo}/contents/${repoPath(env, remotePath)
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/')}?ref=${encodeURIComponent(branch)}`,
+        ready.token,
+      );
+      if (current.status === 404) return fail('图片不存在或已被删除', 404);
+      const data = await ghData(current, '图片不存在或已被删除');
+      const del = await githubFetch(
+        `/repos/${ready.repo}/contents/${repoPath(env, remotePath)
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/')}`,
+        ready.token,
+        {
+          method: 'DELETE',
+          body: JSON.stringify({
+            message: `删除文章图片：${image}`,
+            sha: data.sha,
+            branch,
+          }),
+        },
+      );
+      await ghData(del, '删除失败');
+      return json({ ok: true, storage: 'repo', provider: 'github' });
     }
 
     if (

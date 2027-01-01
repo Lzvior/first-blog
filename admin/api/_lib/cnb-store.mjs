@@ -1,6 +1,19 @@
 import { createHash } from 'node:crypto';
-import { git, http } from './vendor/isomorphic-git.bundle.js';
-import { createMemoryFsClient } from './vendor/memory-fs-client.mjs';
+
+let gitRuntimePromise = null;
+async function loadGitRuntime() {
+  if (!gitRuntimePromise) {
+    gitRuntimePromise = Promise.all([
+      import('./vendor/isomorphic-git.bundle.js'),
+      import('./vendor/memory-fs-client.mjs'),
+    ]).then(([gitMod, fsMod]) => ({
+      git: gitMod.git,
+      http: gitMod.http,
+      createMemoryFsClient: fsMod.createMemoryFsClient,
+    }));
+  }
+  return gitRuntimePromise;
+}
 
 const CNB_HOST = 'https://cnb.cool';
 const CNB_API_BASE = 'https://api.cnb.cool';
@@ -29,7 +42,7 @@ function defaultCnbFetch(url, init = {}) {
   return fetch(url, signal ? { ...init, signal } : init);
 }
 
-async function applyChangesToTree({ fs, dir, headTree, changes, overwrite }) {
+async function applyChangesToTree({ git, fs, dir, headTree, changes, overwrite }) {
   const dirEntries = new Map();
   async function loadDir(d) {
     if (dirEntries.has(d)) return dirEntries.get(d);
@@ -95,7 +108,7 @@ async function applyChangesToTree({ fs, dir, headTree, changes, overwrite }) {
   return rootTree;
 }
 
-async function writeCommit({ fs, dir, branchRef, headOid, tree, commitMessage, author }) {
+async function writeCommit({ git, fs, dir, branchRef, headOid, tree, commitMessage, author }) {
   const now = Math.floor(Date.now() / 1000);
   const commitOid = await git.writeCommit({
     fs,
@@ -149,6 +162,19 @@ export function createCnbStore({
       return { source, version: sha256(Buffer.from(source, 'utf8')) };
     },
 
+    // 二进制读取：文章图片预览需要按原始字节返回，不能经过 UTF-8 文本解码。
+    async readBinary(file) {
+      const refWithPath = encodePath(`${branch}/${file}`);
+      const url = `${CNB_API_BASE}/${repo}/-/git/raw/${refWithPath}`;
+      const res = await fetcher(url, { headers: apiHeaders('application/octet-stream') });
+      if (res.status === 404) return null;
+      if (res.status === 401 || res.status === 403) {
+        fail('CNB Token 认证失败或无权限', 500);
+      }
+      if (!res.ok) fail(`CNB 请求失败（${res.status}）`, 502);
+      return Buffer.from(await res.arrayBuffer());
+    },
+
     async list(prefix) {
       const results = [];
       async function walk(dir) {
@@ -169,6 +195,7 @@ export function createCnbStore({
     },
 
     async write(file, bytes, expected, commitMessage) {
+      const { git, http, createMemoryFsClient } = await loadGitRuntime();
       const fs = createMemoryFsClient();
       const dir = '/';
       const url = `${CNB_HOST}/${repo}.git`;
@@ -195,6 +222,7 @@ export function createCnbStore({
 
       const author = { name: authorName, email: authorEmail };
       const tree = await applyChangesToTree({
+        git,
         fs,
         dir,
         headTree: headCommit.commit.tree,
@@ -202,7 +230,7 @@ export function createCnbStore({
         overwrite: false,
       });
       const commitOid = await writeCommit({
-        fs, dir, branchRef, headOid, tree, commitMessage: message, author,
+        git, fs, dir, branchRef, headOid, tree, commitMessage: message, author,
       });
 
       await git.push({
@@ -226,6 +254,7 @@ export function createCnbStore({
     },
     async writeBatch(entries, commitMessage = '同步服务器内容') {
       if (!Array.isArray(entries) || !entries.length) return { version: null, commit: null };
+      const { git, http, createMemoryFsClient } = await loadGitRuntime();
       const fs = createMemoryFsClient();
       const dir = '/';
       const url = `${CNB_HOST}/${repo}.git`;
@@ -237,6 +266,7 @@ export function createCnbStore({
       const headCommit = await git.readCommit({ fs, dir, oid: headOid });
       const author = { name: authorName, email: authorEmail };
       const tree = await applyChangesToTree({
+        git,
         fs,
         dir,
         headTree: headCommit.commit.tree,
@@ -244,7 +274,7 @@ export function createCnbStore({
         overwrite: true,
       });
       const commitOid = await writeCommit({
-        fs, dir, branchRef, headOid, tree, commitMessage, author,
+        git, fs, dir, branchRef, headOid, tree, commitMessage, author,
       });
       await git.push({ fs, http, dir, remote: 'origin', url, ref: branch, headers, onAuth });
       return {

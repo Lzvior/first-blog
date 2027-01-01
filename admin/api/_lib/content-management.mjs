@@ -122,8 +122,15 @@ export function createLocalStore(root) {
     try { const bytes = await fs.readFile(full); return { source: bytes.toString('utf8'), version: version(bytes) }; }
     catch(error) { if(error.code === 'ENOENT') return null; throw error; }
   };
+  // 二进制读取：文章图片预览需要按原始字节返回，不能经过 UTF-8 文本解码。
+  const readBinary = async file => {
+    const full = await target(file);
+    try { return await fs.readFile(full); }
+    catch(error) { if(error.code === 'ENOENT') return null; throw error; }
+  };
   return {
     read,
+    readBinary,
     async list(prefix) {
       const results = [];
       async function walk(dir, rel) {
@@ -169,6 +176,26 @@ export function createGithubStore({request, repo, branch}) {
       const data = await checked(response);
       if(data.type !== 'file' || data.size > 1024*1024) fail('文件类型或大小不支持');
       return {source:Buffer.from(data.content,'base64').toString('utf8'),version:data.sha};
+    },
+    // 二进制读取：文章图片预览需要按原始字节返回，不能经过 UTF-8 文本解码。
+    // GitHub /contents API 对 >1 MiB 文件会返回 encoding: 'none' 且 content 为空，需改用 raw 媒体类型拉取。
+    async readBinary(file) {
+      const response = await request(`${contents(file)}?ref=${encodeURIComponent(branch)}`);
+      if(response.status === 404) return null;
+      const data = await checked(response);
+      const MAX_BINARY_BYTES = 16 * 1024 * 1024;
+      if(data.type !== 'file' || data.size > MAX_BINARY_BYTES) fail('文件类型或大小不支持');
+      if (data.encoding === 'none' || (!data.content && data.size > 0)) {
+        const rawResponse = await request(`${contents(file)}?ref=${encodeURIComponent(branch)}`, {
+          headers: { Accept: 'application/vnd.github.raw+json' },
+        });
+        if (rawResponse.status === 404) return null;
+        if (!rawResponse.ok) fail(`GitHub 请求失败（${rawResponse.status}）`, 502);
+        const bytes = Buffer.from(await rawResponse.arrayBuffer());
+        if (bytes.length > MAX_BINARY_BYTES) fail('文件类型或大小不支持');
+        return bytes;
+      }
+      return Buffer.from(data.content,'base64');
     },
     async list(prefix) {
       const data = await checked(await request(`/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`));

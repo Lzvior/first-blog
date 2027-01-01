@@ -157,6 +157,8 @@ let bodyImageUrl = $state("");
 let bodyImageFileInput: HTMLInputElement | undefined = $state();
 let uploadingBodyImage = $state(false);
 let bodyImageError = $state("");
+let editorNotice = $state("");
+let imageRefsSnapshot: string[] = [];
 
 const previewHtml = $derived(
 	sanitizeMarkdownHtml(studioMarked.parse(content) as string),
@@ -456,6 +458,7 @@ async function openEdit(item: PostItem) {
 		applyRepository(data);
 		saveError = "";
 		coverUploadError = "";
+		editorNotice = "";
 		mobilePane = "edit";
 		view = "editor";
 		conflict = false;
@@ -487,6 +490,7 @@ function openCreate() {
 	content = "";
 	saveError = "";
 	coverUploadError = "";
+	editorNotice = "";
 	justSavedFile = "";
 	justSavedUrl = "";
 	mobilePane = "edit";
@@ -607,6 +611,114 @@ async function uploadBodyImage(event: Event) {
 		input.value = "";
 	}
 }
+
+// 正文中本地上传图片的 Markdown 引用；删除整段引用即删除对应图片文件
+const LOCAL_IMAGE_REF =
+	/!\[[^\]]*\]\((\.\/image\/[^)\s]+|\/api\/writing\/images\/[^)\s]+|image\/[^)\s]+)\)/g;
+
+type LocalImageRef = { image: string; start: number; end: number };
+
+function normalizeLocalImage(url: string): string {
+	return url.startsWith("/api/writing/images/")
+		? `image/${url.slice("/api/writing/images/".length)}`
+		: url.replace(/^\.\//, "");
+}
+
+function collectLocalImageRefs(text: string): LocalImageRef[] {
+	const refs: LocalImageRef[] = [];
+	for (const match of text.matchAll(LOCAL_IMAGE_REF)) {
+		const start = match.index ?? 0;
+		refs.push({
+			image: normalizeLocalImage(match[1]),
+			start,
+			end: start + match[0].length,
+		});
+	}
+	return refs;
+}
+
+// 正文里的图片链接被删掉后，同步删除服务器/仓库上的图片文件
+async function deleteImageFile(image: string) {
+	editorNotice = "";
+	try {
+		const res = await fetch("/api/writing/images/", {
+			method: "DELETE",
+			headers: authHeaders(),
+			credentials: "include",
+			body: JSON.stringify({ image }),
+		});
+		if (res.status === 401) {
+			handleSessionExpired();
+			return;
+		}
+		// 文件已经不存在时也视为删除成功，避免反复报错
+		if (res.status === 404) return;
+		const data = await res
+			.json()
+			.catch(() => ({}) as { error?: string });
+		if (!res.ok) {
+			editorNotice = `图片文件删除失败：${data.error || `HTTP ${res.status}`}`;
+		}
+	} catch {
+		editorNotice = "图片文件删除失败，请重试";
+	}
+}
+
+// 编辑区删除图片链接：整段 ![alt](./image/...) 一次性删掉，不逐字符删除
+function handleEditorKeydown(event: KeyboardEvent) {
+	if (event.key !== "Backspace" && event.key !== "Delete") return;
+	const el = editorEl;
+	if (!el) return;
+	const value = el.value;
+	const start = el.selectionStart ?? 0;
+	const end = el.selectionEnd ?? 0;
+	const refs = collectLocalImageRefs(value);
+	if (!refs.length) return;
+
+	let targets: LocalImageRef[] = [];
+	if (start !== end) {
+		targets = refs.filter((ref) => ref.start < end && ref.end > start);
+	} else if (event.key === "Backspace") {
+		targets = refs.filter((ref) => ref.start < start && start <= ref.end);
+	} else {
+		targets = refs.filter((ref) => ref.start <= start && start < ref.end);
+	}
+	if (!targets.length) return;
+
+	event.preventDefault();
+	const from =
+		start !== end
+			? Math.min(start, ...targets.map((ref) => ref.start))
+			: targets[0].start;
+	const to =
+		start !== end
+			? Math.max(end, ...targets.map((ref) => ref.end))
+			: targets[0].end;
+	const next = value.slice(0, from) + value.slice(to);
+	content = next;
+	imageRefsSnapshot = collectLocalImageRefs(next).map((ref) => ref.image);
+	// 同一张图仍被正文其它位置引用时，只删文字、不删文件
+	for (const ref of targets) {
+		if (!next.includes(ref.image)) void deleteImageFile(ref.image);
+	}
+	refocusEditor(el, from, from);
+}
+
+// 其它删除途径（剪切、撤销、右键删除、移动端键盘）统一按内容差异判断
+function handleEditorInput(event: Event) {
+	const value = (event.currentTarget as HTMLTextAreaElement).value;
+	const refs = collectLocalImageRefs(value).map((ref) => ref.image);
+	const removed = imageRefsSnapshot.filter(
+		(image) => !refs.includes(image) && !value.includes(image),
+	);
+	imageRefsSnapshot = refs;
+	for (const image of removed) void deleteImageFile(image);
+}
+
+$effect(() => {
+	// 切换文章、恢复草稿等程序性改动只更新快照，不触发删除
+	imageRefsSnapshot = collectLocalImageRefs(content).map((ref) => ref.image);
+});
 
 async function savePost(intent: PostIntent = "save"): Promise<string | null> {
 	if (!canSave || saving) return null;
@@ -1314,9 +1426,14 @@ onMount(() => {
 						bind:this={editorEl}
 						bind:value={content}
 						onscroll={() => syncEditorScroll("editor")}
+						onkeydown={handleEditorKeydown}
+						oninput={handleEditorInput}
 						placeholder="用 Markdown 书写正文…（Ctrl / Cmd + S 快速保存）"
 						spellcheck="false"
 					></textarea>
+					{#if editorNotice}
+						<p class="ws-field-error mt-1.5" role="status">{editorNotice}</p>
+					{/if}
 				</div>
 				<div
 					class="ws-pane is-active"

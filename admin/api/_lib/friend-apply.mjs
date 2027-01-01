@@ -3,8 +3,10 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { friendUrlKey, friendWebUrl, isFriendImageUrl, normalizeFriendDraft } from '../../src/utils/friend-data.mjs';
+import { loginClient } from './login-limiter.mjs';
 
 const MAX_BODY_BYTES = 32 * 1024;
+const MAX_RATE_BUCKETS = 5000;
 const RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const RATE_MAX = 3;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -62,9 +64,8 @@ async function writeQueue(env, items) {
 }
 
 const rateBuckets = new Map();
-function clientIpKey(request) {
-  const forwarded = String(request.headers.get('x-forwarded-for') || '').split(',')[0].trim();
-  const ip = forwarded || String(request.headers.get('x-real-ip') || 'unknown').trim() || 'unknown';
+function clientIpKey(request, env, clientAddress) {
+  const ip = loginClient(request, env, { clientAddress });
   return createHash('sha256').update(ip).digest('hex').slice(0, 32);
 }
 
@@ -74,6 +75,9 @@ function checkRate(key) {
     if (now - rec.start >= RATE_WINDOW_MS) rateBuckets.delete(bucketKey);
   }
   const rec = rateBuckets.get(key);
+  if (!rec && rateBuckets.size >= MAX_RATE_BUCKETS) {
+    fail('当前提交请求较多，请稍后再试', 429);
+  }
   if (rec && now - rec.start < RATE_WINDOW_MS && rec.count >= RATE_MAX) {
     fail('24 小时内提交次数过多，请稍后再试', 429);
   }
@@ -83,6 +87,13 @@ function checkRate(key) {
 async function notifyWebhook(env, app) {
   const webhook = String(env.FRIEND_APPLY_WEBHOOK || env.WECHAT_WORK_WEBHOOK || '').trim();
   if (!webhook) return;
+  let parsedWebhook;
+  try {
+    parsedWebhook = new URL(webhook);
+    if (!['https:', 'http:'].includes(parsedWebhook.protocol)) return;
+  } catch {
+    return;
+  }
   const content = [
     '## 新的友链申请',
     `> **站点：** ${app.title}`,
@@ -92,10 +103,11 @@ async function notifyWebhook(env, app) {
     `> **留言：** ${app.message || '无'}`,
   ].join('\n');
   try {
-    await fetch(webhook, {
+    await fetch(parsedWebhook.href, {
       method: 'POST',
       headers: { 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ msgtype: 'markdown', markdown: { content } }),
+      redirect: 'error',
       signal: AbortSignal.timeout(8000),
     });
   } catch (error) {
@@ -104,14 +116,23 @@ async function notifyWebhook(env, app) {
 }
 
 /** 公开申请校验与入队；不依赖 GitHub/CNB Token，申请队列只存服务器本地。 */
-export async function submitFriendApplication(request, env, { readFriends } = {}) {
-  let body;
+export async function submitFriendApplication(request, env, { readFriends, clientAddress } = {}) {
+  let raw;
   try {
-    body = JSON.parse(await request.text());
+    raw = await request.text();
   } catch {
     fail('请求格式错误', 400);
   }
-  if (!body || typeof body !== 'object' || JSON.stringify(body).length > MAX_BODY_BYTES) {
+  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
+    fail('提交内容过大或格式无效', 413);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    fail('请求格式错误', 400);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     fail('提交内容过大或格式无效', 400);
   }
   // 蜜罐字段：机器人填充时返回假成功，不入队
@@ -136,7 +157,7 @@ export async function submitFriendApplication(request, env, { readFriends } = {}
   if (imgurl && !isFriendImageUrl(imgurl)) fail('头像链接必须是有效的图片 URL', 400);
   if (email && !EMAIL_PATTERN.test(email)) fail('联系邮箱格式不正确', 400);
 
-  const rate = checkRate(clientIpKey(request));
+  const rate = checkRate(clientIpKey(request, env, clientAddress));
   return withQueueLock(env, async () => {
     const existingFriends = readFriends ? await readFriends().catch(() => []) : [];
     const key = friendUrlKey(parsedUrl.href);

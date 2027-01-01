@@ -93,6 +93,118 @@ test('online uploads in the same second create distinct image paths', async () =
   assert.notEqual(paths[0], paths[1]);
 });
 
+test('scrypt password hashing verifies safely and stays compatible with legacy SHA-256 hashes', async () => {
+  const { createHash } = await import('node:crypto');
+  const { hashPassword, verifyPassword, signSession, verifySession } = await import('../api/_lib/writing-session.mjs');
+  const encoded = hashPassword('strong-test-password');
+  assert.match(encoded, /^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
+  const env = { WRITING_PASSWORD_HASH: encoded };
+  assert.equal(verifyPassword('strong-test-password', env), true);
+  assert.equal(verifyPassword('wrong-password', env), false);
+  assert.equal(verifyPassword('strong-test-password', { WRITING_PASSWORD_HASH: `${encoded.slice(0, -1)}!` }), false);
+  assert.equal(verifyPassword('strong-test-password', { WRITING_PASSWORD_HASH: 'scrypt$bad$8$1$AAAA$BBBB' }), false);
+  const token = signSession(env);
+  assert.equal(verifySession(token, env), true);
+  const legacyHash = createHash('sha256').update('legacy-password').digest('hex');
+  assert.equal(verifyPassword('legacy-password', { WRITING_PASSWORD_HASH: legacyHash }), true);
+  assert.equal(verifyPassword('wrong', { WRITING_PASSWORD_HASH: legacyHash }), false);
+});
+
+test('loginClient trusts nginx proxy headers only when TRUST_PROXY_HEADERS is enabled', async () => {
+  const { loginClient } = await import('../api/_lib/login-limiter.mjs');
+  const reqWithRealIp = new Request('https://admin.example/api/writing/auth', {
+    headers: { 'x-real-ip': '203.0.113.10', 'x-forwarded-for': '198.51.100.1, 203.0.113.11', 'cf-connecting-ip': '192.0.2.55' },
+  });
+  assert.equal(loginClient(reqWithRealIp, {}, { clientAddress: '127.0.0.1' }), '127.0.0.1');
+  assert.equal(loginClient(reqWithRealIp, { TRUST_PROXY_HEADERS: '1' }, { clientAddress: '127.0.0.1' }), '203.0.113.10');
+  assert.equal(loginClient(reqWithRealIp, { TRUST_CF_HEADERS: '1' }, { clientAddress: '127.0.0.1' }), '192.0.2.55');
+  const reqBadRealIp = new Request('https://admin.example/api/writing/auth', {
+    headers: { 'x-real-ip': 'not-an-ip', 'x-forwarded-for': '198.51.100.99, 203.0.113.25' },
+  });
+  assert.equal(loginClient(reqBadRealIp, { TRUST_PROXY_HEADERS: '1' }, { clientAddress: '127.0.0.1' }), '203.0.113.25');
+  const reqInvalid = new Request('https://admin.example/api/writing/auth', {
+    headers: { 'x-real-ip': 'not-an-ip', 'x-forwarded-for': 'also-bad' },
+  });
+  assert.equal(loginClient(reqInvalid, { TRUST_PROXY_HEADERS: '1' }, { clientAddress: '127.0.0.1' }), '127.0.0.1');
+  assert.equal(loginClient(reqInvalid, { TRUST_PROXY_HEADERS: '1' }), 'unknown');
+});
+
+test('github readBinary falls back to raw download for files over 1 MiB', async () => {
+  const { createGithubStore } = await import('../api/_lib/content-management.mjs');
+  const expected = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe]);
+  const calls = [];
+  const store = createGithubStore({
+    repo: 'owner/repo',
+    branch: 'main',
+    request: async (url, init) => {
+      calls.push({ url, accept: init?.headers?.Accept || '' });
+      if (init?.headers?.Accept === 'application/vnd.github.raw+json') {
+        return new Response(expected, { status: 200 });
+      }
+      return Response.json({ type: 'file', size: 1500000, encoding: 'none', content: '' });
+    },
+  });
+  const got = await store.readBinary('src/content/posts/image/big.assets/a.png');
+  assert.deepEqual(got, expected);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].accept, 'application/vnd.github.raw+json');
+});
+
+test('image GET and DELETE decode unicode slugs, block traversal, and harden headers', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-img-hardening-'));
+  try {
+    const imgDir = path.join(root, 'src/content/posts/image/cloudflare优选.assets');
+    await fs.mkdir(imgDir, { recursive: true });
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff]);
+    await fs.writeFile(path.join(imgDir, 'cover.png'), pngBytes);
+    Object.assign(process.env, {
+      WRITING_PASSWORD: 'hardening-test-only',
+      WRITING_STORAGE_MODE: 'server',
+      WRITING_SERVER_ROOT: root,
+    });
+    const cookie = `${SESSION_COOKIE}=${signSession()}`;
+
+    const encodedSlug = encodeURIComponent('cloudflare优选.assets');
+    const getRes = await handler(new Request(`https://example.test/api/writing/images/${encodedSlug}/cover.png`, {
+      method: 'GET',
+      headers: { cookie },
+    }));
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(getRes.headers.get('content-security-policy'), "default-src 'none'");
+    assert.deepEqual(Buffer.from(await getRes.arrayBuffer()), pngBytes);
+
+    const traversalRes = await handler(new Request('https://example.test/api/writing/images/foo.assets/%2e%2e%5csecret.png', {
+      method: 'GET',
+      headers: { cookie },
+    }));
+    assert.equal(traversalRes.status, 400);
+
+    const encodedSlashRes = await handler(new Request('https://example.test/api/writing/images/foo.assets/..%2fsecret.png', {
+      method: 'GET',
+      headers: { cookie },
+    }));
+    assert.equal(encodedSlashRes.status, 400);
+
+    const badExtRes = await handler(new Request('https://example.test/api/writing/images', {
+      method: 'DELETE',
+      headers: { origin: 'https://example.test', cookie },
+      body: JSON.stringify({ image: '/api/writing/images/foo.assets/note.md' }),
+    }));
+    assert.equal(badExtRes.status, 400);
+
+    const delRes = await handler(new Request('https://example.test/api/writing/images', {
+      method: 'DELETE',
+      headers: { origin: 'https://example.test', cookie },
+      body: JSON.stringify({ image: `/api/writing/images/${encodedSlug}/cover.png` }),
+    }));
+    assert.equal(delRes.status, 200);
+    await assert.rejects(fs.access(path.join(imgDir, 'cover.png')));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test('local uploads cannot overwrite each other and invalid dates leave no article', async () => {
   configure();
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-local-hardening-'));

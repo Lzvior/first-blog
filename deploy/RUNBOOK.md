@@ -13,6 +13,36 @@
 | 内容数据 | `/var/lib/blog-data/{src,public}` | 文章、JSON、上传 |
 | 配置 | `/etc/blog-admin.env` | 凭据与部署参数 |
 
+### 安全与低内存配置参考（`/etc/blog-admin.env`）
+
+在服务器上执行以下命令生成强哈希与独立会话密钥（切勿写入仓库）：
+
+```bash
+cd /opt/blog/admin
+node -e "import('./api/_lib/writing-session.mjs').then(m => console.log('WRITING_PASSWORD_HASH=' + m.hashPassword(process.argv[1])))" '你的新密码'
+echo "WRITING_SESSION_SECRET=$(openssl rand -hex 32)"
+echo "TRUST_PROXY_HEADERS=1"
+```
+
+若要收紧 `blog-admin.service` 的 Node 常驻堆内存，可在 systemd `[Service]` 下设置 `NODE_OPTIONS=--max-old-space-size=128`，**同时确保 `SITE_BUILD_COMMAND` 前缀带 `NODE_OPTIONS=""` 或显式更大上限**，以免 Astro 构建子进程继承 128 MB 触发 OOM。
+
+nginx 侧建议为 `admin.mourn.top` 配置代理头与状态端点限制：
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-Host $host;
+
+# 可选：进一步在 nginx 层屏蔽公网访问 /api/build/status
+location = /api/build/status {
+    allow 127.0.0.1;
+    deny all;
+    proxy_pass http://127.0.0.1:8788;
+}
+```
+
 ## 日常操作
 
 ### 改内容（推荐）

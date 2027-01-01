@@ -10,8 +10,8 @@
  * 保证 requireSameOrigin 在 TLS 终结后的站点域上校验正确。
  */
 import http from 'node:http';
-import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleWritingRequest } from './api/_lib/writing-handler.mjs';
@@ -26,8 +26,7 @@ import { loadSiteSettings } from './api/_lib/site-settings.mjs';
 import { submitFriendApplication } from './api/_lib/friend-apply.mjs';
 import { createLocalStore } from './api/_lib/content-management.mjs';
 import { cookieSession, verifySession } from './api/_lib/writing-session.mjs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(process.env.UI_DIR || path.join(HERE, 'dist'));
@@ -40,7 +39,56 @@ const SITE_CURRENT_LINK = String(process.env.SITE_CURRENT_LINK || '').trim();
 const SITE_BUILD_COMMAND = String(process.env.SITE_BUILD_COMMAND || '').trim();
 const SITE_BUILD_CWD = String(process.env.SITE_BUILD_CWD || HERE).trim();
 const BUILD_DEBOUNCE_MS = Number(process.env.SITE_BUILD_DEBOUNCE_MS || 15000);
-const execFileAsync = promisify(execFile);
+
+/** 以流式子进程执行前台构建，避免把 stdout/stderr（原 16+16 MiB maxBuffer）缓存在 Node 堆内。 */
+function runBuildCommand(command, { cwd, env, timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    const shell = process.platform === 'win32' ? 'cmd' : 'sh';
+    const args = process.platform === 'win32' ? ['/c', command] : ['-c', command];
+    const child = spawn(shell, args, {
+      cwd,
+      env,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    let settled = false;
+    let forceKillTimer;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill('SIGTERM');
+      forceKillTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
+      forceKillTimer.unref?.();
+      reject(new Error(`前台构建超时（>${timeoutMs}ms）`));
+    }, timeoutMs);
+    timer.unref?.();
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (forceKillTimer) clearTimeout(forceKillTimer);
+    };
+    child.on('error', (error) => {
+      cleanup();
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    });
+    child.on('close', (code, signal) => {
+      cleanup();
+      if (settled) return;
+      settled = true;
+      if (code === 0) resolve();
+      else reject(new Error(`前台构建失败（exit=${code ?? 'null'}, signal=${signal ?? 'none'}）`));
+    });
+  });
+}
+
+function isDirectLoopback(req) {
+  const remote = String(req.socket?.remoteAddress || '').trim();
+  const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  if (!isLoopback) return false;
+  // 经 nginx 反代过来的请求会带转发头，不能当作本机直连运维调用。
+  return !req.headers['x-forwarded-for'] && !req.headers['x-real-ip'] && !req.headers['x-forwarded-host'];
+}
 
 const siteBuild = SITE_RELEASES_DIR && SITE_CURRENT_LINK && SITE_BUILD_COMMAND
   ? createContentBuild({
@@ -50,22 +98,16 @@ const siteBuild = SITE_RELEASES_DIR && SITE_CURRENT_LINK && SITE_BUILD_COMMAND
         currentLink: SITE_CURRENT_LINK,
         keep: Number(process.env.SITE_BUILD_KEEP || 3),
         build: async (outputDir, { reason }) => {
-          const command = SITE_BUILD_COMMAND;
           const started = Date.now();
-          await execFileAsync(
-            process.platform === 'win32' ? 'cmd' : 'sh',
-            process.platform === 'win32' ? ['/c', command] : ['-c', command],
-            {
-              cwd: SITE_BUILD_CWD,
-              env: {
-                ...process.env,
-                SITE_OUTPUT_DIR: outputDir,
-                SITE_BUILD_REASON: reason,
-              },
-              maxBuffer: 16 * 1024 * 1024,
-              timeout: Number(process.env.SITE_BUILD_TIMEOUT_MS || 15 * 60 * 1000),
+          await runBuildCommand(SITE_BUILD_COMMAND, {
+            cwd: SITE_BUILD_CWD,
+            env: {
+              ...process.env,
+              SITE_OUTPUT_DIR: outputDir,
+              SITE_BUILD_REASON: reason,
             },
-          );
+            timeoutMs: Number(process.env.SITE_BUILD_TIMEOUT_MS || 15 * 60 * 1000),
+          });
           const version = `build-${new Date().toISOString().replace(/[:.]/g, '-')}-${Date.now() - started}`;
           return { version };
         },
@@ -106,7 +148,8 @@ function readBody(req) {
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    // 直接返回 Buffer，避免 UTF-8 字符串往返多占 2 份请求体内存。
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
@@ -127,15 +170,16 @@ function toWebRequest(req, body) {
     headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
   }
   const init = { method: req.method, headers };
-  if (body != null) init.body = Buffer.from(body, 'utf8');
+  if (body != null) init.body = body;
   return new Request(url.href, init);
 }
 
 async function sendWebResponse(res, response) {
   res.statusCode = response.status;
   response.headers.forEach((value, key) => res.setHeader(key, value));
-  const text = await response.text();
-  res.end(text);
+  // 必须按二进制缓冲写回，否则 /api/writing/images/* 等图片会被 UTF-8 解码破坏。
+  const bytes = Buffer.from(await response.arrayBuffer());
+  res.end(bytes);
 }
 
 const friendService = createFriendStatusService({ env: process.env });
@@ -151,19 +195,35 @@ async function serveStatic(res, pathname) {
     res.end('Not found');
     return;
   }
+  let fileSize = null;
   try {
     const info = await stat(target);
-    if (!info.isFile()) target = path.join(UI_DIR, 'index.html');
+    if (!info.isFile()) {
+      target = path.join(UI_DIR, 'index.html');
+      fileSize = (await stat(target)).size;
+    } else {
+      fileSize = info.size;
+    }
   } catch {
     target = path.join(UI_DIR, 'index.html'); // SPA 回退：/#writing 等路由
+    fileSize = (await stat(target)).size;
   }
-  const data = await readFile(target);
   const ext = path.extname(target).toLowerCase();
   const hashedAsset = /\/(assets|_astro)\//.test(target.slice(UI_DIR.length + 1)) || ext === '.js' || ext === '.css';
   res.statusCode = 200;
   res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
+  if (fileSize !== null) res.setHeader('Content-Length', String(fileSize));
   res.setHeader('Cache-Control', hashedAsset ? 'public, max-age=31536000, immutable' : 'no-store');
-  res.end(data);
+  const stream = createReadStream(target);
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.statusCode = 404;
+      res.end('Not found');
+    } else {
+      res.destroy();
+    }
+  });
+  stream.pipe(res);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -192,7 +252,9 @@ const server = http.createServer(async (req, res) => {
         ? undefined
         : await readBody(req);
       const webRequest = toWebRequest(req, body);
-      const response = await handleWritingRequest(webRequest, process.env);
+      const response = await handleWritingRequest(webRequest, process.env, {
+        clientAddress: req.socket?.remoteAddress,
+      });
       // 只有内容/设置变更才触发前台重建；登录、登出不影响页面内容
       const contentChanged =
         response.ok &&
@@ -209,13 +271,21 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/api/build/status') {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+      }
+      const authorized = isDirectLoopback(req) || verifySession(cookieSession(headers), process.env);
+      const status = siteBuild ? siteBuild.status() : { state: 'disabled' };
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
-      res.end(JSON.stringify({
-        enabled: Boolean(siteBuild),
-        ...(siteBuild ? siteBuild.status() : { state: 'disabled' }),
-      }));
+      // 未鉴权公网请求只返回最小状态，避免暴露 version / lastError 等内部信息。
+      res.end(JSON.stringify(
+        authorized
+          ? { enabled: Boolean(siteBuild), ...status }
+          : { enabled: Boolean(siteBuild), state: status.state },
+      ));
       return;
     }
     if (url.pathname === '/api/build/rebuild' && req.method === 'POST') {
@@ -228,6 +298,22 @@ const server = http.createServer(async (req, res) => {
       const headers = new Headers();
       for (const [name, value] of Object.entries(req.headers)) {
         if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+      }
+      // 浏览器写请求必须同源校验；无 Origin 的本机 CLI 运维调用（RUNBOOK）仍允许凭会话 Cookie 触发。
+      const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost')
+        .split(',')[0]
+        .trim();
+      const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+        .split(',')[0]
+        .trim() || (req.socket?.encrypted ? 'https' : 'http');
+      const expectedOrigin = `${forwardedProto}://${forwardedHost}`;
+      const originHeader = headers.get('origin');
+      const fetchSite = headers.get('sec-fetch-site');
+      if ((originHeader && originHeader !== expectedOrigin) || fetchSite === 'cross-site') {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: '写请求来源无效，请从本站后台重试' }));
+        return;
       }
       if (!verifySession(cookieSession(headers), process.env)) {
         res.statusCode = 401;
@@ -263,6 +349,7 @@ const server = http.createServer(async (req, res) => {
         const raw = await readBody(req);
         const webRequest = toWebRequest(req, raw);
         const result = await submitFriendApplication(webRequest, process.env, {
+          clientAddress: req.socket?.remoteAddress,
           readFriends: async () => {
             const root = String(process.env.WRITING_SERVER_ROOT || process.env.CONTENT_ROOT || '').trim();
             if (!root) return [];

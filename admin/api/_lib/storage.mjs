@@ -10,6 +10,8 @@ function prefixedStore(store, prefix) {
   const remoteFile = file => `${prefix}/${file}`;
   return {
     read: file => store.read(remoteFile(file)),
+    // 二进制读取随 read 一起透传，图片预览依赖它。
+    readBinary: file => store.readBinary(remoteFile(file)),
     async list(directory) {
       const files = await store.list(remoteFile(directory));
       return files
@@ -37,6 +39,7 @@ function savedResult(saved) {
 function objectResultStore(store) {
   return {
     read: store.read,
+    readBinary: store.readBinary,
     list: store.list,
     async write(...args) {
       return savedResult(await store.write(...args));
@@ -47,6 +50,7 @@ function objectResultStore(store) {
 function mirroredStore(primary, mirror, provider) {
   return {
     read: file => primary.read(file),
+    readBinary: file => primary.readBinary(file),
     list: directory => primary.list(directory),
     async write(file, bytes, expected, ...rest) {
       const saved = savedResult(await primary.write(file, bytes, expected, ...rest));
