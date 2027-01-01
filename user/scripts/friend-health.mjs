@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { friendUrlKey } from '../src/utils/friend-data.mjs';
 const require = createRequire(import.meta.url);
-const { fetchPublicResource, hasBacklink, publicUrl } = require('../.github/scripts/friend-policy.cjs');
+const { fetchPublicResource, hasBacklink, publicUrl } = require('../../.github/scripts/friend-policy.cjs');
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 
 export function normalizedFriendUrl(value) {

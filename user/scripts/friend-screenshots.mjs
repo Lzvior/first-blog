@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { fetchPublicResource, publicUrl } = require('../.github/scripts/friend-policy.cjs');
+const { fetchPublicResource, publicUrl } = require('../../.github/scripts/friend-policy.cjs');
 
 export function createResourceHandler(options = {}) {
   const getResource = options.fetchResource || fetchPublicResource;

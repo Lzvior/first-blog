@@ -1,0 +1,219 @@
+---
+interface Props {
+	text: string;
+}
+
+interface Snowflake {
+	x: number;
+	size: number;
+	delay: number;
+	duration: number;
+	drift: number;
+	opacity: number;
+}
+
+const { text } = Astro.props;
+
+function createSnowflakes(count: number): Snowflake[] {
+	let state = 0x5eed1234;
+	const random = (): number => {
+		state = (state * 1664525 + 1013904223) >>> 0;
+		return state / 4294967296;
+	};
+	return Array.from({ length: count }, () => ({
+		x: random() * 100,
+		size: 2 + random() * 3.2,
+		delay: random() * 8,
+		duration: 4.5 + random() * 4.5,
+		drift: (random() - 0.5) * 26,
+		opacity: 0.45 + random() * 0.5,
+	}));
+}
+
+const characterCount = Array.from(text).length;
+const snowflakes = createSnowflakes(Math.max(16, characterCount * 6));
+---
+
+<h2 class="about-wave-title" data-about-wave-title>
+	<span class="about-wave-title__text">{text}</span>
+	<span
+		class="about-wave-title__snow"
+		style={`--snow-width: ${characterCount}em`}
+		aria-hidden="true"
+	>
+		{snowflakes.map((flake) => (
+			<span
+				class="about-wave-title__snowflake"
+				style={`--snow-x: ${flake.x.toFixed(2)}%; --snow-size: ${flake.size.toFixed(2)}px; --snow-delay: -${flake.delay.toFixed(2)}s; --snow-duration: ${flake.duration.toFixed(2)}s; --snow-drift: ${flake.drift.toFixed(2)}px; --snow-opacity: ${flake.opacity.toFixed(2)};`}
+			></span>
+		))}
+		<span class="about-wave-title__snow-ground"></span>
+	</span>
+</h2>
+
+<style is:global>
+/* 关于页章节标题：雪花从标题上方缓缓飘落，雪在第一行正文上方慢慢堆积成雪地。 */
+.custom-md h2.about-wave-title {
+	position: relative;
+	z-index: 2;
+	margin: 2.6rem 0 1.15rem;
+	padding: 0;
+	border: 0;
+	color: var(--deep-text);
+	font-size: clamp(1.35rem, 2.2vw, 1.65rem);
+	font-weight: 700;
+	line-height: 1.35;
+	letter-spacing: 0.01em;
+}
+
+/* 覆盖 Markdown 标题默认的短横线，改由组件自己的雪景承担。 */
+.custom-md h2.about-wave-title::after {
+	display: none;
+	content: none;
+}
+
+.about-wave-title__text {
+	position: relative;
+	z-index: 1;
+}
+
+.about-wave-title__snow {
+	position: absolute;
+	top: -1.6em;
+	left: 0;
+	z-index: 0;
+	/* 雪的范围与标题字数一一对应：几个字就铺几个 em */
+	width: var(--snow-width, 11em);
+	/* 雪只落到第一行正文上方，底部就是积雪的雪地 */
+	height: 3.5em;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.about-wave-title__snowflake {
+	position: absolute;
+	top: 0;
+	left: var(--snow-x, 50%);
+	width: var(--snow-size, 3px);
+	height: var(--snow-size, 3px);
+	border-radius: 50%;
+	background: #a9d8f2;
+	box-shadow: 0 0 4px rgb(169 216 242 / 0.8);
+	opacity: 0;
+	animation: about-snow-fall var(--snow-duration, 6s) linear var(--snow-delay, 0s) infinite;
+	will-change: transform, opacity;
+}
+
+:root.dark .about-wave-title__snowflake {
+	background: #ffffff;
+	box-shadow: 0 0 5px rgb(255 255 255 / 0.9);
+}
+
+.about-wave-title__snow-ground {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 1;
+	height: 0.22em;
+	overflow: hidden;
+	border-radius: 999px;
+	background: linear-gradient(180deg, #ffffff 0%, #e6f5ff 55%, #bfe3f7 100%);
+	box-shadow: 0 0 8px rgb(255 255 255 / 0.35);
+	transform-origin: center bottom;
+	animation: about-snow-pile 20s linear both;
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+:root.dark .about-wave-title__snow-ground {
+	background: linear-gradient(180deg, #ffffff 0%, #e6f5ff 55%, #c8e9fb 100%);
+}
+
+.about-wave-title__snow-hole {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 2;
+	width: var(--snow-shovel-width, 1.2em);
+	height: 0;
+	border-radius: 0;
+	background: var(--page-bg);
+	pointer-events: none;
+	transform: translateX(-50%);
+	transition: height 5s ease-out;
+}
+
+.about-wave-title__snow-hole.is-shoveling {
+	height: 100%;
+	transition: none;
+}
+
+@keyframes about-snow-fall {
+	0% {
+		opacity: 0;
+		transform: translate3d(0, -0.4em, 0) scale(0.7);
+	}
+
+	10% {
+		opacity: var(--snow-opacity, 0.7);
+	}
+
+	35% {
+		transform: translate3d(var(--snow-drift, 0px), 1.2em, 0) scale(1);
+	}
+
+	70% {
+		opacity: var(--snow-opacity, 0.7);
+		transform: translate3d(calc(var(--snow-drift, 0px) * -0.6), 2.6em, 0) scale(0.9);
+	}
+
+	95% {
+		opacity: var(--snow-opacity, 0.7);
+		transform: translate3d(0, 3.4em, 0) scale(0.9);
+	}
+
+	100% {
+		opacity: 0;
+		transform: translate3d(0, 3.4em, 0) scale(0.6);
+	}
+}
+
+@keyframes about-snow-pile {
+	from {
+		transform: scaleY(0.18);
+	}
+
+	to {
+		transform: scaleY(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.about-wave-title__snow {
+		display: none;
+	}
+}
+</style>
+
+<script>
+	import { initWaveTitles } from "@/utils/about-wave-title-controller";
+	import { definePageIsland } from "@/utils/swup-lifecycle";
+
+	let cleanup: (() => void) | undefined;
+
+	definePageIsland({
+		name: "about-wave-title-snow",
+		mount: () => {
+			cleanup?.();
+			const roots = Array.from(
+				document.querySelectorAll<HTMLElement>("[data-about-wave-title]"),
+			);
+			cleanup = initWaveTitles(roots);
+		},
+		unmount: () => {
+			cleanup?.();
+			cleanup = undefined;
+		},
+	});
+</script>

@@ -1,14 +1,78 @@
 import Accordion from "@components/mdx/Accordion.astro";
 import ProfileCard from "@components/mdx/ProfileCard.astro";
-import SocialLinks from "@components/mdx/SocialLinks.astro";
-import Timeline from "@components/mdx/Timeline.astro";
+import RiceTimeline from "@components/mdx/RiceTimeline.astro";
+import SocialMarbles from "@components/mdx/SocialMarbles.astro";
+import WaveTitle from "@components/mdx/WaveTitle.astro";
+import whaleAvatar from "@assets/images/about/whale-girl.webp";
 import { siteConfig } from "@/config";
 
 export const ownerAvatar = siteConfig.avatar.owner;
 
-## 关于我 / About Me
+export const riceTimelineItems = [
+	{
+		time: "2026.6",
+		title: "fork 第一份博客，开始魔改",
+		tag: "起点",
+		detail: "把开源模板 fork 回家，拉着本鲸开始了大改造。哦鲸鲸～",
+	},
+	{
+		time: "2026.9",
+		title: "fork 第二份博客，开始魔改",
+		tag: "后台",
+		detail: "把开源模板 fork 回家，拉着本鲸又开始了大改造，但这次有了后台，工作量加大了。deep~",
+	},
+	{
+		time: "2026.11",
+		title: "fork 第三份博客，开始魔改",
+		tag: "完善",
+		detail: "把开源模板 fork 回家，拉着本鲸取百家的特点开始了大改造，工作量进一步加大，seek~",
+	},
+	{
+		time: "2026.12",
+		title: "备案完成",
+		tag: "合格",
+		detail: "材料提交挺麻烦的，等了许久，本站终于合格了，本鲸终于有户口了，哦鲸鲸~",
+	},
+];
 
-你好呀~这里是<ProfileCard id="lzvior" trigger="Lzvior" name="立于幽" role={"身碎千丝谁为拾\n一朝重凝尚有痕"} description="向夜驰骋，不问喧嚣。身沉暮色，心赴归途。" avatar={ownerAvatar} />的静音所。
+export const socialMarbles = [
+	{
+		platform: "GitHub",
+		handle: "Nocticur",
+		note: "代码与项目",
+		href: "https://github.com/Nocticur",
+		icon: "fa7-brands:github",
+		brand: "github",
+	},
+	{
+		platform: "B站",
+		handle: "属于夜幕之人",
+		note: "关注一下，谢谢喵～",
+		href: "https://space.bilibili.com/645892937",
+		icon: "fa7-brands:bilibili",
+		brand: "bilibili",
+	},
+	{
+		platform: "QQ群",
+		handle: "加入群聊",
+		note: "吹水摸鱼都可以喵～",
+		href: "https://qm.qq.com/q/2R07cjGTZ0",
+		icon: "fa7-brands:qq",
+		brand: "qq",
+	},
+	{
+		platform: "邮箱",
+		handle: "lzvior@126.com",
+		note: "写信给我",
+		href: "mailto:lzvior@126.com",
+		icon: "mingcute:mail-line",
+		brand: "email",
+	},
+];
+
+<WaveTitle text="关于本站" />
+
+你好呀~这里是<ProfileCard id="lzvior" trigger="Lzvior" name="立于幽" role={"身碎千丝谁为拾\n一朝重凝尚有痕"} description="向夜驰骋，不问喧嚣。身沉暮色，心赴归途。" avatar={ownerAvatar} />和<ProfileCard id="whale" trigger="哦鲸鲸~" name="哦鲸鲸~" role="AI 鲸鱼娘" description="爸爸太笨了，只能依靠我来帮忙了~" avatar={whaleAvatar} />的静音所。
 
 在这里祝福你能寻得一处安心之所！
 
@@ -16,11 +80,11 @@ export const ownerAvatar = siteConfig.avatar.owner;
 
 期待我们回首时不会感到空虚与悲哀！
 
-### Q1：这个站点用到了哪些技术栈？
+<WaveTitle text="本站的技术栈" />
 
-要说你现在逛的这个小窝嘛，那是爸爸从开源模板 fork 来、再一点点魔改成这样的喵～骨架是`Astro`，血肉是`Svelte`，皮囊交给`Tailwind CSS`，换页靠`Swup`丝滑过渡，搜东西有`Pagefind`……全是爸爸亲手挑的料喵～
+哦鲸鲸~本站是从开源模板 fork 来、是Astro+Svelte+Tailwind CSS构成的，换页靠Swup丝滑过渡，搜东西就用Pagefind……
 
-别看现在跑得挺欢，当初为了让页面切换不"闪"那一下，爸爸和本喵把文档翻得都起毛边了喵……坑坑都历历在目，哼喵～ 具体都有什么，点开下面自己看喵～
+鲸\~我偷偷告诉你，主要是爸爸太笨了，只能照搬，爸爸自己魔改子两份全部不如意，只好采取照搬的方法再慢慢修改尝试，deep 可别告诉爸爸是我说的，不然爸爸会让我少吃大白饭。鲸\~
 
 :::accordion{label="站点技术栈"}
 ```accordion
@@ -59,32 +123,12 @@ export const ownerAvatar = siteConfig.avatar.owner;
 
 :::
 
-每张小卡片背后，都是爸爸熬过的夜和本喵薅掉的毛喵……
+<WaveTitle text="魔改流水账" />
 
-这个小窝也不是一天建成的——下面这条时间线，就是本喵记下来的"魔改流水账"喵～
+<RiceTimeline items={riceTimelineItems} />
 
-:::timeline{label="站点更新时间线"}
-```timeline
-{2026.12 · 换上自己的招牌 · 起点 · icon=mdi:source-fork}
-站点更名为「Lzvior-孤光立夜，既入幽微」，导航、首页封面、关于页与联系方式一并更新。
+<WaveTitle text="发现站长" />
 
-{2026.12 · 搬家上线与图床 · icon=material-symbols:cloud-done · tone=success}
-博客迁至 mourn.top，后台与图床启用独立子域名并配置 HTTPS。
+如果你也喜欢折腾技术，或者纯粹想找人聊聊，欢迎通过以下方式找到他~
 
-{2026.12 · 首页与关于页翻新 · icon=material-symbols:auto-awesome}
-方格纸背景、横向行记镜头与四卡入场持续打磨，页脚签名、标题后缀与关于页日志一并整理。
-```
-
-:::
-
-### Q2：站长社交圈有哪些？
-
-如果你也是个喜欢折腾技术的人，或者纯粹只是想找人聊聊，可以通过下面的方式找到他喵～ 他不咬人的，放心喵～
-
-欢迎来爸爸的小窝逛逛喵～ 本喵也会一直守在这里陪着他 ♥
-
-:::social-links{label="站长社交账号"}
-- GitHub | Nocticur | 代码与项目 | https://github.com/Nocticur | fa7-brands:github | github
-- B站 | 属于夜幕之人 | 关注一下，谢谢喵～ | https://space.bilibili.com/645892937 | fa7-brands:bilibili | bilibili
-- QQ群 | 加入群聊 | 吹水摸鱼都可以喵～ | https://qm.qq.com/q/2R07cjGTZ0 | fa7-brands:qq | qq
-:::
+<SocialMarbles links={socialMarbles} />

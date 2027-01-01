@@ -1,10 +1,11 @@
 ---
+import { getEntry } from "astro:content";
 import Icon from "@components/common/Icon.astro";
 import FooterSignature from "@components/layout/FooterSignature.astro";
 import { footerConfig, homeConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
-import { getSortedPosts } from "@/utils/content-utils";
+import { parseChangelogMarkdown } from "@/utils/changelog";
 import { formatDateI18n } from "@/utils/date-utils";
 import { url } from "@/utils/url-utils";
 
@@ -14,9 +15,10 @@ const { socialLinks, beian, poweredBy } = footerConfig;
 const tagline = Array.isArray(homeConfig.bio)
 	? homeConfig.bio[0] || ""
 	: homeConfig.bio || "";
-const latestPost = (await getSortedPosts())[0];
-const lastUpdatedText = latestPost
-	? formatDateI18n(latestPost.data.published)
+const logDoc = await getEntry("spec", "log");
+const latestChangelog = parseChangelogMarkdown(logDoc?.body ?? "")[0];
+const lastUpdatedText = latestChangelog?.date
+	? formatDateI18n(latestChangelog.date)
 	: "";
 
 function getSiteStartTimestamp(value: string): number | null {
@@ -144,21 +146,23 @@ const opensInNewTab = (href: string) => !/^(mailto:|tel:)/i.test(href);
 </footer>
 
 <script is:inline define:vars={{ siteStartDate, runningTimeText }}>
-	const footer = document.querySelector("[data-site-footer]");
+	(function () {
+		const footer = document.querySelector("[data-site-footer]");
 
-	// 只统计到天：构建期已写入一次，首屏执行时再校正一次即可，不需要按秒刷新
-	function parseSiteStartTimestamp(value) {
-		if (!value) return null;
+		// 只统计到天：构建期已写入一次，首屏执行时再校正一次即可，不需要按秒刷新
+		function parseSiteStartTimestamp(value) {
+			if (!value) return null;
 
-		const normalizedValue = /^\d{4}-\d{2}-\d{2}$/.test(value)
-			? `${value}T00:00:00+08:00`
-			: value;
-		const timestamp = Date.parse(normalizedValue);
+			const normalizedValue = /^\d{4}-\d{2}-\d{2}$/.test(value)
+				? `${value}T00:00:00+08:00`
+				: value;
+			const timestamp = Date.parse(normalizedValue);
 
-		return Number.isNaN(timestamp) ? null : timestamp;
-	}
+			return Number.isNaN(timestamp) ? null : timestamp;
+		}
 
-	if (footer instanceof HTMLElement) {
+		if (!(footer instanceof HTMLElement)) return;
+
 		const runningTimeElement = footer.querySelector("[data-footer-running-time]");
 		const startTimestamp = parseSiteStartTimestamp(siteStartDate);
 
@@ -170,30 +174,58 @@ const opensInNewTab = (href: string) => !/^(mailto:|tel:)/i.test(href);
 
 		function initSignature() {
 			const signature = footer.querySelector("[data-footer-signature]");
+			if (
+				!signature ||
+				!runningTimeElement ||
+				footer.dataset.signatureObserverReady === "true"
+			) {
+				return;
+			}
+			footer.dataset.signatureObserverReady = "true";
+
 			const reducedMotion = window.matchMedia(
 				"(prefers-reduced-motion: reduce)",
 			).matches;
 
-			if (!signature || reducedMotion) return;
-
 			footer.classList.add("is-signature-pending");
+			if (reducedMotion) return;
 			if (!("IntersectionObserver" in window)) {
 				footer.classList.add("is-signature-drawn");
 				return;
 			}
+
+			const drawSignature = () => footer.classList.add("is-signature-drawn");
+			const resetSignature = () =>
+				footer.classList.remove("is-signature-drawn");
+			const getViewportHeight = () =>
+				window.innerHeight || document.documentElement.clientHeight;
+
+			// 首屏若已经滚到触发元素下方，它已在视口上方，签名应直接开始书写。
+			if (runningTimeElement.getBoundingClientRect().bottom <= 0) {
+				drawSignature();
+			}
+
 			const observer = new IntersectionObserver(
 				(entries) => {
-					if (!entries.some((entry) => entry.isIntersecting)) return;
-
-					footer.classList.add("is-signature-drawn");
-					observer.disconnect();
+					for (const entry of entries) {
+						if (entry.target !== runningTimeElement) continue;
+						if (entry.isIntersecting) {
+							drawSignature();
+							continue;
+						}
+						// 只处理向上滚动时触发元素从视口下沿离开的情况；
+						// 从视口上沿滚出时保留已写完状态。
+						if (entry.boundingClientRect.top >= getViewportHeight()) {
+							resetSignature();
+						}
+					}
 				},
-				// 滚到底栏一露头（进入视口）就立即开始书写，不依赖鼠标悬停
+				// 观察「本站已苟活」所在的运行时长元素，而不是整个页脚底栏。
 				{ threshold: 0 },
 			);
-			observer.observe(footer);
+			observer.observe(runningTimeElement);
 		}
 
 		initSignature();
-	}
+	})();
 </script>

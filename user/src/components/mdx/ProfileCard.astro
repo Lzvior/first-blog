@@ -20,27 +20,36 @@ const cardId = `profile-card-inline-${id}`;
 	<span class="profile-card-inline__trigger">
 		<span class="profile-card-inline__trigger-label">{triggerText}</span>
 	</span>
-	<span id={cardId} class="profile-card-inline__card" role="tooltip">
-		<span class="profile-card-inline__header">
-			<span class="profile-card-inline__avatar" aria-hidden="true">
-				{avatarSrc ? (
-					<img
-						class="profile-card-inline__avatar-image"
-						src={avatarSrc}
-						alt=""
-						loading="lazy"
-						decoding="async"
-					/>
-				) : (
-					<span class="profile-card-inline__avatar-fallback">{name}</span>
-				)}
+	<span
+		id={cardId}
+		class:list={[
+			"profile-card-inline__card",
+			id === "whale" && "profile-card-inline__card--whale",
+		]}
+		role="tooltip"
+	>
+		<span class="profile-card-inline__content">
+			<span class="profile-card-inline__header">
+				<span class="profile-card-inline__avatar" aria-hidden="true">
+					{avatarSrc ? (
+						<img
+							class="profile-card-inline__avatar-image"
+							src={avatarSrc}
+							alt=""
+							loading="lazy"
+							decoding="async"
+						/>
+					) : (
+						<span class="profile-card-inline__avatar-fallback">{name}</span>
+					)}
+				</span>
+				<span class="profile-card-inline__identity">
+					<span class="profile-card-inline__name">{name}</span>
+					<span class="profile-card-inline__role">{role}</span>
+				</span>
 			</span>
-			<span class="profile-card-inline__identity">
-				<span class="profile-card-inline__name">{name}</span>
-				<span class="profile-card-inline__role">{role}</span>
-			</span>
+			<span class="profile-card-inline__description">{description}</span>
 		</span>
-		<span class="profile-card-inline__description">{description}</span>
 	</span>
 </span>
 
@@ -143,10 +152,11 @@ const cardId = `profile-card-inline-${id}`;
 	z-index: 20;
 	display: flex;
 	flex-direction: column;
+	align-items: center;
 	width: min(14rem, calc(100vw - 3rem));
-	padding: 0.75rem 1rem;
+	padding: 0.75rem;
 	border: 1.5px solid var(--deep-text);
-	border-radius: var(--radius-medium);
+	border-radius: 0.9rem;
 	background: var(--float-panel-bg);
 	color: var(--deep-text);
 	font-size: 0.8125rem;
@@ -183,10 +193,20 @@ const cardId = `profile-card-inline-${id}`;
 	visibility: visible;
 }
 
+.profile-card-inline__content {
+	display: flex;
+	width: 100%;
+	min-width: 0;
+	flex-direction: column;
+	align-items: center;
+}
+
 .profile-card-inline__header {
 	display: flex;
+	width: 100%;
 	align-items: center;
-	gap: 0.75rem;
+	justify-content: center;
+	gap: 1.5rem;
 }
 
 .profile-card-inline__avatar {
@@ -216,7 +236,9 @@ const cardId = `profile-card-inline-${id}`;
 	display: flex;
 	min-width: 0;
 	flex-direction: column;
+	align-items: flex-end;
 	gap: 0.1rem;
+	text-align: right;
 }
 
 .profile-card-inline__name {
@@ -235,16 +257,39 @@ const cardId = `profile-card-inline-${id}`;
 
 .profile-card-inline__description {
 	margin-top: 0.5rem;
+	width: 100%;
 	color: var(--content-meta);
 	font-size: 0.8125rem;
 	line-height: 1.5;
+	text-align: center;
 	text-wrap: balance;
+}
+
+/* 哦鲸鲸卡片：简介与头像左缘、身份右缘同宽，像一句话一样自动换行。 */
+.profile-card-inline__card--whale .profile-card-inline__content {
+	display: inline-grid;
+	width: auto;
+	max-width: 100%;
+	grid-template-columns: auto;
+	justify-items: stretch;
+}
+
+.profile-card-inline__card--whale .profile-card-inline__header {
+	width: auto;
+	justify-content: flex-start;
+}
+
+.profile-card-inline__card--whale .profile-card-inline__description {
+	width: 0;
+	min-width: 100%;
+	text-align: left;
+	text-wrap: wrap;
 }
 
 @media (max-width: 768px) {
 	.profile-card-inline__card {
 		width: min(13rem, calc(100vw - 2.5rem));
-		padding: 0.75rem 1rem;
+		padding: 0.75rem;
 	}
 }
 

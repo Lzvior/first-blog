@@ -41,6 +41,7 @@ export const PAGE_META: Record<string, PageMeta> = {
 	guestbook: { label: "留言板", url: "/guestbook/" },
 	post: { label: "文章详情页" },
 	about: { label: "关于页", url: "/about/" },
+	admin: { label: "管理后台", url: "https://admin.mourn.top/" },
 	site: { label: "全站" },
 };
 
@@ -127,17 +128,45 @@ export function buildChangelogLinks(
 	entries: ChangelogEntry[],
 ): Map<number, ChangelogLink[]> {
 	const links = new Map<number, ChangelogLink[]>();
-	for (let i = 0; i < entries.length; i++) {
-		for (let j = i + 1; j < entries.length; j++) {
-			const sharedPages = entries[i].pages.filter((page) =>
-				entries[j].pages.includes(page),
-			);
-			if (sharedPages.length === 0) continue;
-			if (!links.has(i)) links.set(i, []);
-			if (!links.has(j)) links.set(j, []);
-			links.get(i)?.push({ target: j, sharedPages });
-			links.get(j)?.push({ target: i, sharedPages });
+
+	// 先按页面把记录分组，再只在同页面的记录之间建立关联，
+	// 避免原来的双层循环在每条记录上反复扫描全部后续记录。
+	const pageToIndices = new Map<string, number[]>();
+	entries.forEach((entry, index) => {
+		for (const page of new Set(entry.pages)) {
+			const indices = pageToIndices.get(page);
+			if (indices) indices.push(index);
+			else pageToIndices.set(page, [index]);
 		}
+	});
+
+	const sharedByPair = new Map<
+		string,
+		{ a: number; b: number; pages: string[] }
+	>();
+	for (const [page, indices] of pageToIndices) {
+		for (let i = 0; i < indices.length; i++) {
+			for (let j = i + 1; j < indices.length; j++) {
+				const a = indices[i];
+				const b = indices[j];
+				const key = `${a}:${b}`;
+				const pair = sharedByPair.get(key);
+				if (pair) pair.pages.push(page);
+				else sharedByPair.set(key, { a, b, pages: [page] });
+			}
+		}
+	}
+
+	for (const { a, b, pages } of sharedByPair.values()) {
+		// 保持与原实现一致的页面顺序：以较早记录的 pages 顺序为准。
+		const sharedPages = entries[a].pages.filter((page) => pages.includes(page));
+		if (!links.has(a)) links.set(a, []);
+		if (!links.has(b)) links.set(b, []);
+		links.get(a)?.push({ target: b, sharedPages });
+		links.get(b)?.push({ target: a, sharedPages });
+	}
+	for (const list of links.values()) {
+		list.sort((left, right) => left.target - right.target);
 	}
 	return links;
 }

@@ -1,0 +1,579 @@
+---
+import bowlImage from "@assets/images/about/rice-bowl.png";
+
+export interface RiceTimelineItem {
+	time: string;
+	title: string;
+	tag: string;
+	detail: string;
+}
+
+interface Props {
+	items: RiceTimelineItem[];
+	label?: string;
+}
+
+const { items, label = "魔改流水账" } = Astro.props;
+
+interface SkyStar {
+	x: number;
+	y: number;
+	size: number;
+	delay: number;
+	duration: number;
+}
+
+function createSkyStars(seed: number, count: number): SkyStar[] {
+	let state = (seed * 9301 + 49297) >>> 0;
+	const random = (): number => {
+		state = (state * 1664525 + 1013904223) >>> 0;
+		return state / 4294967296;
+	};
+	return Array.from({ length: count }, () => ({
+		x: random() * 100,
+		y: random() * 100,
+		size: 1 + random() * 1.7,
+		delay: random() * 2.6,
+		duration: 1.8 + random() * 2.4,
+	}));
+}
+---
+
+<section
+	class="rice-timeline"
+	aria-label={label}
+	data-rice-timeline
+>
+	<ol class="rice-timeline__list">
+		{items.map((item, index) => {
+			const detailId = `rice-timeline-detail-${index}`;
+			const stars = createSkyStars(index + 1, 30);
+			return (
+				<li class="rice-timeline__item" data-rice-item>
+					<span class="rice-timeline__time">{item.time}</span>
+					<span class="rice-timeline__rail" aria-hidden="true">
+						<img
+							class="rice-timeline__bowl"
+							src={bowlImage.src}
+							alt=""
+							width={bowlImage.width}
+							height={bowlImage.height}
+							loading="lazy"
+							decoding="async"
+						/>
+					</span>
+					<button
+						type="button"
+						class="rice-timeline__card"
+						data-rice-toggle
+						aria-expanded="false"
+						aria-controls={detailId}
+					>
+						<span class="rice-timeline__head">
+							<span class="rice-timeline__title">{item.title}</span>
+							<span class="rice-timeline__tag">{item.tag}</span>
+						</span>
+						{/* 详情默认 0fr 完全折叠：内边距都放在 clip 的下一层，收起时不占任何空间 */}
+						<span class="rice-timeline__detail" id={detailId}>
+							<span class="rice-timeline__detail-clip">
+								<span class="rice-timeline__detail-body">
+									<span class="rice-timeline__sky" aria-hidden="true">
+										{stars.map((star) => (
+											<span
+												class="rice-timeline__sky-star"
+												style={`--star-x: ${star.x.toFixed(2)}%; --star-y: ${star.y.toFixed(2)}%; --star-size: ${star.size.toFixed(2)}px; --star-delay: -${star.delay.toFixed(2)}s; --star-duration: ${star.duration.toFixed(2)}s`}
+											></span>
+										))}
+									</span>
+									<span class="rice-timeline__sr">{item.detail}</span>
+									<span class="rice-timeline__detail-text" aria-hidden="true">
+										{item.detail.split("").map((ch) => (
+											<span class="rice-timeline__char">{ch}</span>
+										))}
+									</span>
+									<span class="rice-timeline__star-trail" aria-hidden="true">
+										<span class="rice-timeline__trail-star" style="--trail-x: 16%; --trail-y: 42%; --trail-size: 3.2px; --trail-opacity: 0.55; --trail-delay: 0s"></span>
+										<span class="rice-timeline__trail-star" style="--trail-x: 36%; --trail-y: 58%; --trail-size: 4.2px; --trail-opacity: 0.7; --trail-delay: 0.3s"></span>
+										<span class="rice-timeline__trail-star" style="--trail-x: 55%; --trail-y: 38%; --trail-size: 3.6px; --trail-opacity: 0.8; --trail-delay: 0.6s"></span>
+										<span class="rice-timeline__trail-star" style="--trail-x: 74%; --trail-y: 56%; --trail-size: 4.8px; --trail-opacity: 0.9; --trail-delay: 0.15s"></span>
+										<span class="rice-timeline__trail-star" style="--trail-x: 88%; --trail-y: 44%; --trail-size: 4px; --trail-opacity: 0.95; --trail-delay: 0.45s"></span>
+									</span>
+									<span class="rice-timeline__star-front" aria-hidden="true">
+										<svg
+											class="rice-timeline__star-shape"
+											viewBox="0 0 24 24"
+											aria-hidden="true"
+										>
+											<polygon points="12 1.8 14.9 8.2 21.8 9 16.7 13.7 18.1 20.6 12 17.2 5.9 20.6 7.3 13.7 2.2 9 9.1 8.2"></polygon>
+										</svg>
+									</span>
+								</span>
+							</span>
+						</span>
+					</button>
+				</li>
+			);
+		})}
+	</ol>
+</section>
+
+<script>
+	import { initRiceTimeline } from "@/utils/about-rice-timeline-controller";
+	import { definePageIsland } from "@/utils/swup-lifecycle";
+
+	let cleanup: (() => void) | undefined;
+
+	definePageIsland({
+		name: "about-rice-timeline",
+		mount: () => {
+			cleanup?.();
+			const root = document.querySelector<HTMLElement>("[data-rice-timeline]");
+			cleanup = root ? initRiceTimeline(root) : undefined;
+		},
+		unmount: () => {
+			cleanup?.();
+			cleanup = undefined;
+		},
+	});
+</script>
+
+<style is:global>
+/* ==========================================================================
+   关于页 · 魔改流水账时间线
+   左：时间；中：竖线 + 大白饭贴图；右：可展开的圆角卡片。
+   星空详情默认 0fr 完全折叠（不占空间），展开时五角星从左缘翻滚推进到右缘，
+   身后拖出两个字长的渐隐星尾，正文逐字跟随星体前沿显现。
+   ========================================================================== */
+
+.rice-timeline {
+	--rice-gap: 1.1rem;
+	margin: 1.4rem 0 2rem;
+}
+
+.rice-timeline__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rice-gap);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rice-timeline__item {
+	display: grid;
+	grid-template-columns: 4.5rem 3rem minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: center;
+	position: relative;
+	margin: 0;
+	padding: 0;
+}
+
+.rice-timeline__time {
+	color: var(--deep-text);
+	font-size: 0.95rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.4;
+	opacity: 0.88;
+}
+
+.rice-timeline__rail {
+	position: relative;
+	display: grid;
+	min-height: 3.25rem;
+	align-self: stretch;
+	place-items: center;
+}
+
+/* 竖线穿过每行中心，并在行间空隙里连续相接；贴图用圆底遮住穿过自身的线段。 */
+.rice-timeline__rail::before {
+	position: absolute;
+	top: calc(-1 * var(--rice-gap));
+	bottom: calc(-1 * var(--rice-gap));
+	left: 50%;
+	width: 1px;
+	background: var(--line-divider);
+	content: "";
+}
+
+.rice-timeline__item:first-child .rice-timeline__rail::before {
+	top: 50%;
+}
+
+.rice-timeline__item:last-child .rice-timeline__rail::before {
+	bottom: 50%;
+}
+
+.rice-timeline__bowl {
+	position: relative;
+	z-index: 1;
+	display: block;
+	width: 2.9rem;
+	height: 2.9rem;
+	padding: 0.16rem;
+	border-radius: 50%;
+	background: var(--page-bg);
+	object-fit: contain;
+	transform-origin: 50% 68%;
+	filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.12));
+}
+
+.rice-timeline__bowl.is-wobbling {
+	animation: rice-bowl-wobble 1.5s ease-in-out;
+}
+
+@keyframes rice-bowl-wobble {
+	0%,
+	100% {
+		transform: rotate(0deg);
+	}
+
+	12% {
+		transform: rotate(-12deg);
+	}
+
+	28% {
+		transform: rotate(10deg);
+	}
+
+	44% {
+		transform: rotate(-8deg);
+	}
+
+	60% {
+		transform: rotate(6deg);
+	}
+
+	76% {
+		transform: rotate(-3deg);
+	}
+
+	90% {
+		transform: rotate(1.5deg);
+	}
+}
+
+.rice-timeline__card {
+	display: block;
+	width: 100%;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--card-border);
+	border-radius: 0.9rem;
+	background: var(--card-surface);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 0.26s ease,
+		background-color 0.26s ease,
+		box-shadow 0.26s ease,
+		scale 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.rice-timeline__card:hover {
+	border-color: var(--card-border-hover);
+	background: var(--card-surface-hover);
+	scale: 1.01;
+}
+
+.rice-timeline__card:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 3px;
+}
+
+.rice-timeline__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.rice-timeline__title {
+	color: var(--deep-text);
+	font-size: 1rem;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.rice-timeline__tag {
+	padding: 0.1rem 0.5rem;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--article-title-marker) 14%, transparent);
+	color: var(--article-title-marker);
+	font-size: 0.7rem;
+	font-weight: 700;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+/* ---- 详情：grid 0fr 折叠，clip 层不带任何内边距，收起时高度严格为 0 ---- */
+
+.rice-timeline__detail {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rice-timeline__item[data-open] .rice-timeline__detail {
+	grid-template-rows: 1fr;
+}
+
+.rice-timeline__detail-clip {
+	min-height: 0;
+	overflow: hidden;
+}
+
+.rice-timeline__detail-body {
+	position: relative;
+	display: block;
+	isolation: isolate;
+	overflow: hidden;
+	margin-top: 0.55rem;
+	padding: 0.7rem 0.85rem;
+	border-radius: 0.65rem;
+	background: #060a1b;
+	opacity: 0;
+	transition: opacity 240ms ease;
+}
+
+.rice-timeline__item[data-open] .rice-timeline__detail-body {
+	opacity: 1;
+}
+
+/* ---- 星空：深蓝夜空 + 随机分布、各自闪烁的星点 ---- */
+
+.rice-timeline__sky {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	overflow: hidden;
+	background:
+		radial-gradient(ellipse 60% 80% at 18% 20%, rgb(56 82 160 / 0.55), transparent 60%),
+		radial-gradient(ellipse 50% 70% at 85% 75%, rgb(42 71 138 / 0.45), transparent 62%),
+		linear-gradient(155deg, #050817 0%, #0b1430 48%, #070b1c 100%);
+}
+
+.rice-timeline__sky-star {
+	position: absolute;
+	left: var(--star-x, 0%);
+	top: var(--star-y, 0%);
+	width: var(--star-size, 2px);
+	height: var(--star-size, 2px);
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 0 calc(var(--star-size, 2px) * 2.2) rgb(190 220 255 / 0.85);
+	opacity: 0.35;
+	animation: rice-star-twinkle var(--star-duration, 2.5s) ease-in-out var(--star-delay, 0s) infinite;
+}
+
+@keyframes rice-star-twinkle {
+	0%,
+	100% {
+		opacity: 0.18;
+		transform: scale(0.75);
+	}
+
+	50% {
+		opacity: 1;
+		transform: scale(1.3);
+	}
+}
+
+/* ---- 正文逐字显现：阈值由波浪前沿位置决定，CSS 直接按 --rice-reveal 求值 ---- */
+
+.rice-timeline__detail-text {
+	position: relative;
+	z-index: 2;
+	display: block;
+	color: #fff;
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.7;
+	text-shadow: 0 1px 3px rgb(0 38 68 / 70%);
+	white-space: pre-wrap;
+}
+
+.rice-timeline__char {
+	/* 前沿（reveal×盒宽）越过该字中心（--char-at）才开始显现，回退时同步减弱 */
+	opacity: clamp(0, (var(--rice-reveal, 0) - var(--char-at, 0)) / 0.055, 1);
+}
+
+.rice-timeline__sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* ---- 五角星前沿：明亮星星翻滚前进，身后拖出两个字长的渐隐星尾 ---- */
+
+.rice-timeline__star-front {
+	position: absolute;
+	top: 50%;
+	left: calc(var(--rice-reveal, 0) * 100%);
+	z-index: 3;
+	/* 星体外接圆直径跟随星空条带高度，铺满整条星空 */
+	height: 100%;
+	width: auto;
+	aspect-ratio: 1 / 1;
+	opacity: 0;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+	transition: opacity 220ms ease;
+	will-change: left;
+}
+
+.rice-timeline__item.is-revealing .rice-timeline__star-front {
+	opacity: 1;
+}
+
+.rice-timeline__star-shape {
+	position: relative;
+	z-index: 2;
+	display: block;
+	width: 100%;
+	height: 100%;
+	fill: #fff6c7;
+	filter:
+		drop-shadow(0 0 3px rgb(255 244 180 / 0.95))
+		drop-shadow(0 0 8px rgb(160 210 255 / 0.75));
+	animation: rice-star-spin 1.8s linear infinite;
+	transform-origin: 50% 50%;
+}
+
+.rice-timeline__star-trail {
+	position: absolute;
+	left: calc(var(--rice-reveal, 0) * 100%);
+	top: 50%;
+	z-index: 1;
+	/* 拖尾约为星空宽度的一半，右端接住五角星 */
+	width: 50%;
+	height: 2.4rem;
+	opacity: 0;
+	transform: translate(-100%, -50%);
+	background: linear-gradient(
+		to left,
+		rgb(255 246 199 / 0.95) 0%,
+		rgb(173 216 255 / 0.5) 42%,
+		rgb(173 216 255 / 0) 100%
+	);
+	clip-path: polygon(100% 34%, 0 50%, 100% 66%);
+	filter: blur(0.2px);
+	pointer-events: none;
+	transition: opacity 220ms ease;
+	will-change: left;
+}
+
+.rice-timeline__item.is-revealing .rice-timeline__star-trail {
+	opacity: 1;
+}
+
+.rice-timeline__trail-star {
+	position: absolute;
+	left: var(--trail-x, 50%);
+	top: var(--trail-y, 50%);
+	width: var(--trail-size, 2px);
+	height: var(--trail-size, 2px);
+	background: #fff;
+	clip-path: polygon(
+		50% 0%,
+		61% 35%,
+		98% 35%,
+		68% 57%,
+		79% 91%,
+		50% 70%,
+		21% 91%,
+		32% 57%,
+		2% 35%,
+		39% 35%
+	);
+	filter: drop-shadow(0 0 2px #cfe8ff);
+	opacity: var(--trail-opacity, 0.7);
+	animation: rice-trail-twinkle 1.4s ease-in-out var(--trail-delay, 0s) infinite;
+}
+
+@keyframes rice-star-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes rice-trail-twinkle {
+	0%,
+	100% {
+		opacity: 0.28;
+		transform: scale(0.8);
+	}
+
+	50% {
+		opacity: var(--trail-opacity, 0.7);
+		transform: scale(1.15);
+	}
+}
+
+@media (max-width: 640px) {
+	.rice-timeline {
+		--rice-gap: 0.9rem;
+	}
+
+	.rice-timeline__item {
+		grid-template-columns: 3.4rem 2.5rem minmax(0, 1fr);
+		gap: 0.55rem;
+	}
+
+	.rice-timeline__time {
+		font-size: 0.82rem;
+	}
+
+	.rice-timeline__bowl {
+		width: 2.45rem;
+		height: 2.45rem;
+	}
+
+	.rice-timeline__card {
+		padding: 0.75rem 0.85rem;
+	}
+
+	.rice-timeline__title {
+		font-size: 0.94rem;
+	}
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rice-timeline__bowl.is-wobbling {
+		animation: none;
+	}
+
+	.rice-timeline__detail {
+		transition: none;
+	}
+
+	.rice-timeline__detail-body {
+		transition: none;
+	}
+
+	.rice-timeline__sky-star,
+	.rice-timeline__star-shape,
+	.rice-timeline__trail-star {
+		animation: none;
+	}
+
+	.rice-timeline__star-front {
+		display: none;
+	}
+
+	.rice-timeline__star-trail {
+		display: none;
+	}
+
+	.rice-timeline__char {
+		opacity: 1;
+	}
+}
+</style>

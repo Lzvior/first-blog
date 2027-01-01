@@ -179,12 +179,13 @@ export const siteConfig: SiteConfig = {
 		microsoftClarityId: "",
 		// Umami 统计配置
 		umamiAnalytics: {
-			websiteId: "5907656e-d254-4c9e-ad73-5ce40bf184bb",
-			shareId: "uAfsjwbIKgVPjxtc",
-			scriptUrl: "https://stats.mmzhiku.xyz/script.js",
+			websiteId: "32e83bb3-659a-4102-bf87-a2df28b3b58c",
+			// 新站点的 Share ID 尚未配置，留空并关闭 PV 接口查询，避免请求旧站点数据
+			shareId: "",
+			scriptUrl: "https://cloud.umami.is/script.js",
 			// 使用 Umami 的 PV 展示文章详情、列表与网格浏览量；启用时优先于评论系统统计
 			pageviews: {
-				enabled: true,
+				enabled: false,
 			},
 			// 是否追踪出站链接
 			trackOutboundLinks: true,
