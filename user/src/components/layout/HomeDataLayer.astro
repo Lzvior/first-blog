@@ -20,6 +20,7 @@ import {
 } from "@/utils/home-data-layer.js";
 import { getGuidePostSets } from "@/utils/home-guide-grid.js";
 import { processCoverImageSync } from "@/utils/image-utils";
+import { resolveUmamiApiBase } from "@/utils/umami-pageviews";
 import {
 	getFileDirFromPath,
 	getPostUrlBySlug,
@@ -211,7 +212,7 @@ const primaryContact =
 
 const umamiConfig = siteConfig.analytics?.umamiAnalytics;
 const statsBaseUrl = umamiConfig?.scriptUrl
-	? new URL(umamiConfig.scriptUrl).origin
+	? resolveUmamiApiBase(umamiConfig.scriptUrl)
 	: "";
 const statsShareId = umamiConfig?.shareId ?? "";
 

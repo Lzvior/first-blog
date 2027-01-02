@@ -1,0 +1,20 @@
+{
+	"enabled": false,
+	"mode": "snow-dragon",
+	"anchor": "bottom-right",
+	"offsetX": 24,
+	"offsetY": 88,
+	"size": 240,
+	"interactions": {
+		"gaze": true,
+		"pat": true,
+		"feed": true,
+		"portal": false
+	},
+	"lines": {},
+	"portalTargets": [],
+	"cooldowns": {
+		"patMs": 900,
+		"feedMs": 60000
+	}
+}

@@ -9,6 +9,7 @@ import type { APIContext, ImageMetadata } from "astro";
 import { marked, Renderer, type Tokens } from "marked";
 import sanitizeHtml from "sanitize-html";
 import { siteConfig } from "@/config";
+import { stripEncryptBlocks } from "@/utils/encrypt-block-utils";
 import pkg from "../../package.json";
 
 const postImages = import.meta.glob<ImageMetadata>(
@@ -122,7 +123,7 @@ async function renderRssContent(
 			href: imageUrls.get(token.href) ?? toAbsoluteUrl(token.href, postUrl),
 		});
 
-	const html = await marked.parse(markdown, {
+	const html = await marked.parse(stripEncryptBlocks(markdown), {
 		gfm: true,
 		renderer,
 	});

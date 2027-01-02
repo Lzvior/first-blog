@@ -835,3 +835,61 @@ html.fl-modal-open {
 		transform: none !important;
 	}
 }
+
+/* ── 冰晶友链墙：在原有卡片上叠加冬季晶体质感，不改变状态/推荐逻辑 ── */
+.fl-card-item .fl-card:not(.fl-card--featured) {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, color-mix(in oklab, #9fd9e6 16%, transparent) 0 18%, transparent 42%),
+    linear-gradient(160deg, color-mix(in oklab, var(--card-bg, #fff) 88%, #eef9fc 12%), color-mix(in oklab, var(--card-bg, #fff) 94%, #dceff4 6%));
+  border-color: color-mix(in oklab, #7cc4d4 34%, transparent);
+  box-shadow:
+    0 16px 34px -26px rgba(18, 52, 68, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.fl-card-item .fl-card__crystal {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.4rem;
+  width: 4.6rem;
+  height: 4.6rem;
+  pointer-events: none;
+  opacity: 0.5;
+  background:
+    linear-gradient(135deg, transparent 42%, rgba(255, 255, 255, 0.75) 48%, rgba(151, 214, 228, 0.55) 52%, transparent 58%),
+    linear-gradient(45deg, transparent 45%, rgba(163, 219, 232, 0.45) 50%, transparent 55%);
+  clip-path: polygon(50% 0, 100% 38%, 78% 100%, 22% 100%, 0 38%);
+  transition: transform 420ms ease, opacity 420ms ease;
+}
+.fl-card-item .fl-card:not(.fl-card--featured):hover .fl-card__crystal {
+  opacity: 0.85;
+  transform: rotate(8deg) scale(1.06);
+}
+.fl-card-item .fl-card:not(.fl-card--featured)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.28) 46%, transparent 56%);
+  background-size: 260% 100%;
+  background-position: 120% 0;
+  transition: background-position 700ms ease;
+}
+.fl-card-item .fl-card:not(.fl-card--featured):hover::after {
+  background-position: -40% 0;
+}
+:root.dark .fl-card-item .fl-card:not(.fl-card--featured) {
+  background:
+    linear-gradient(135deg, rgba(127, 196, 214, 0.12) 0 18%, transparent 42%),
+    linear-gradient(160deg, rgba(20, 34, 44, 0.92), rgba(14, 26, 34, 0.96));
+  border-color: rgba(127, 196, 214, 0.26);
+  box-shadow: 0 16px 34px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(190, 232, 240, 0.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fl-card-item .fl-card__crystal,
+  .fl-card-item .fl-card::after {
+    transition: none;
+  }
+}

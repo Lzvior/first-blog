@@ -10,6 +10,7 @@ import type {
 import { buildCoverImage, COVER_IMAGE_WIDTH } from "@/utils/cover-image";
 import { getApiUrlList, processCoverImageSync } from "@/utils/image-utils";
 import { renderPostCached } from "@/utils/post-render";
+import { resolveUmamiApiBase } from "@/utils/umami-pageviews";
 import { getFileDirFromPath, getPostUrlBySlug, url } from "@/utils/url-utils";
 
 /**
@@ -121,7 +122,7 @@ export function getUmamiPageviews(): UmamiPageviewConfig {
 			!!umamiConfig.shareId &&
 			!!umamiConfig.scriptUrl,
 		apiBase: umamiConfig?.scriptUrl
-			? new URL(umamiConfig.scriptUrl).origin
+			? resolveUmamiApiBase(umamiConfig.scriptUrl)
 			: "",
 		shareId: umamiConfig?.shareId || "",
 	};

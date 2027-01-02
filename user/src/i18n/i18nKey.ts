@@ -31,6 +31,8 @@ enum I18nKey {
 	tocBuyCoffee = "tocBuyCoffee",
 	tocSupportThanks = "tocSupportThanks",
 	music = "music",
+	musicRoom = "musicRoom",
+	acg = "acg",
 
 	// 公告栏
 	announcement = "announcement",

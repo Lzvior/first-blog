@@ -25,6 +25,7 @@ export function sanitizeMarkdownHtml(rendered: string): string {
 		"a",
 		"img",
 		"table",
+		"font",
 		"thead",
 		"tbody",
 		"tr",
@@ -60,7 +61,9 @@ export function sanitizeMarkdownHtml(rendered: string): string {
 				? ["href", "title"]
 				: tag === "img"
 					? ["src", "alt", "title"]
-					: [];
+					: tag === "font"
+						? ["color"]
+						: [];
 		for (const attribute of Array.from(element.attributes)) {
 			if (!attrs.includes(attribute.name.toLowerCase()))
 				element.removeAttribute(attribute.name);
@@ -95,6 +98,10 @@ export function sanitizeMarkdownHtml(rendered: string): string {
 					}
 				}
 			}
+		}
+		if (tag === "font" && element.hasAttribute("color")) {
+			const color = element.getAttribute("color") || "";
+			if (!/^#[0-9a-f]{6}$/i.test(color)) element.removeAttribute("color");
 		}
 	}
 	return document.body.innerHTML;

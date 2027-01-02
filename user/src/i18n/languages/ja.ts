@@ -51,6 +51,8 @@ export const ja: Translation = {
 	[Key.tocBuyCoffee]: "コーヒーを贈る",
 	[Key.tocSupportThanks]: "コーヒーでの応援、ありがとうございます。",
 	[Key.music]: "音楽",
+	[Key.musicRoom]: "冬の音楽室",
+	[Key.acg]: "アニメとゲーム",
 	[Key.musicNoPlaying]: "再生中なし",
 	[Key.musicNowPlaying]: "再生中 {name}",
 	[Key.musicLyrics]: "歌詞",

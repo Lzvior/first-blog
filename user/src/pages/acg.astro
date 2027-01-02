@@ -1,0 +1,74 @@
+---
+import PageTitle from "@/components/common/PageTitle.astro";
+import AcgPage from "@/components/pages/acg/AcgPage.svelte";
+import { siteConfig } from "@/config";
+import acgData from "@/data/acg.json";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
+import type { AcgData } from "@/types/features";
+
+if (!siteConfig.pages.acg) {
+	return Astro.redirect("/404/");
+}
+
+const title = i18n(I18nKey.acg);
+const description = "正在追的番剧、正在游玩的游戏与下一次日常刷新倒计时。";
+const raw = acgData as Partial<AcgData>;
+const data: AcgData = {
+	schemaVersion: typeof raw.schemaVersion === "number" ? raw.schemaVersion : 1,
+	anime: Array.isArray(raw.anime) ? raw.anime : [],
+	games: Array.isArray(raw.games) ? raw.games : [],
+};
+const labels = {
+	anime: "追番",
+	games: "游戏",
+	emptyAnime: "这一季还没有正在追的番剧",
+	emptyGames: "没有正在游玩的游戏记录",
+	nextEpisode: "下一集",
+	dailyReset: "日常刷新",
+	resetReady: "即将刷新",
+	rating: "个人评分",
+	progress: "当前进度",
+	hours: "游玩时长",
+	view: "查看作品",
+};
+---
+
+<MainGridLayout title={title} description={description} hasOwnH1={true} sidebarPosition="none">
+	<div class="acg-page-shell">
+		<header class="acg-page-head">
+			<PageTitle
+				title={title}
+				eyebrow="Anime & Games"
+				description="把正在看的、正在玩的都收在这里。进度由我手动整理，倒计时按时区准时刷新。"
+				variant="stacked"
+			/>
+		</header>
+		<AcgPage client:load {data} {labels} />
+	</div>
+</MainGridLayout>
+
+<style>
+	.acg-page-shell {
+		display: grid;
+		gap: 0;
+		padding: clamp(1.1rem, 3vw, 2.3rem);
+		border: 1px solid color-mix(in oklab, var(--deep-text, #182328) 10%, transparent);
+		border-radius: 1.4rem;
+		background:
+			radial-gradient(circle at 86% 2%, color-mix(in oklab, var(--link-color, #197c84) 10%, transparent), transparent 28rem),
+			color-mix(in oklab, var(--card-bg, transparent) 72%, var(--page-bg, #fff) 28%);
+		box-shadow: 0 20px 50px -34px rgba(20, 36, 46, 0.38);
+	}
+	.acg-page-head {
+		padding-bottom: 1.35rem;
+	}
+	@media (max-width: 720px) {
+		.acg-page-shell {
+			margin-inline: -0.5rem;
+			padding: 1rem 0.85rem 1.2rem;
+			border-radius: 1rem;
+		}
+	}
+</style>

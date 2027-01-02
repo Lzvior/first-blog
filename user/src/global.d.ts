@@ -54,6 +54,25 @@ declare global {
 			init: () => Promise<void>;
 			/** 当前音频峰值（0..1），供灵动岛波形形变使用；不支持时返回 0。 */
 			getPeak: () => number;
+			/** 16 段对数频谱（0..1），仅在 Web Audio 图可用且正在播放时有数据。 */
+			getSpectrum?: () => number[];
+			getEq?: () => {
+				preset: string;
+				bands: { low: number; mid: number; high: number };
+				graphAvailable: boolean;
+				presets: Array<{
+					id: string;
+					low_hz: number;
+					low_gain: number;
+					mid_hz: number;
+					mid_q: number;
+					mid_gain: number;
+					high_hz: number;
+					high_gain: number;
+				}>;
+			};
+			setEqPreset?: (id: string) => void;
+			setEqBand?: (band: "low" | "mid" | "high", gain: number) => void;
 			getState: () => {
 				playlist: Array<{
 					name: string;
@@ -84,6 +103,9 @@ declare global {
 				currentLrcIndex: number;
 				initialized: boolean;
 				error: string | null;
+				eqPreset?: string;
+				eqBands?: { low: number; mid: number; high: number };
+				graphAvailable?: boolean;
 			};
 			togglePlay: () => void;
 			playNext: () => void;

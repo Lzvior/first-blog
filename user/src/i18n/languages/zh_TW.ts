@@ -51,6 +51,8 @@ export const zh_TW: Translation = {
 	[Key.tocBuyCoffee]: "請喝咖啡",
 	[Key.tocSupportThanks]: "感謝支持，歡迎請我喝杯咖啡。",
 	[Key.music]: "音樂",
+	[Key.musicRoom]: "冬日音樂屋",
+	[Key.acg]: "番劇與遊戲",
 	[Key.musicNoPlaying]: "暫未播放",
 	[Key.musicNowPlaying]: "正在播放 {name}",
 	[Key.musicLyrics]: "歌詞",

@@ -89,12 +89,18 @@ const buildNavBarConfig = (): NavBarConfig => {
 		? LinkPresets[LinkPreset.NavLinks]
 		: null;
 
-	// 5. 统一组装导航栏链接（顺序：主页 → 导航 → 文章 → 联系我 → 其他）
+	// 5. 冬日音乐屋与番剧游戏：作为独立生活入口，不塞进文章下拉
+	const musicNav = siteConfig.pages.music ? LinkPresets[LinkPreset.Music] : null;
+	const acgNav = siteConfig.pages.acg ? LinkPresets[LinkPreset.Acg] : null;
+
+	// 6. 统一组装导航栏链接（顺序：主页 → 导航 → 文章 → 音乐屋 → 番剧 → 联系我 → 其他）
 	//    主页只作为普通入口，不再挂下拉子项
 	const links: (NavBarLink | LinkPreset)[] = [
 		LinkPreset.Home,
 		...(linksNav ? [linksNav] : []),
 		...(postsNav ? [postsNav] : []),
+		...(musicNav ? [musicNav] : []),
+		...(acgNav ? [acgNav] : []),
 		...(contactNav ? [contactNav] : []),
 		...(myNav ? [myNav] : []),
 	];

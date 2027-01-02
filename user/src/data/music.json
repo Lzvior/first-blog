@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"playlists": [
+		{
+			"id": "winter-room",
+			"title": "冬日音乐屋",
+			"description": "自有音源直链播放；在后台「音乐」或本文件继续添加曲目与双语歌词。",
+			"order": 1,
+			"tracks": [
+				{
+					"id": "firefly-sample",
+					"title": "使一颗心免于哀伤",
+					"artist": "知更鸟 / HOYO-MiX / Chevy",
+					"audioUrl": "/assets/music/使一颗心免于哀伤-哼唱.mp3",
+					"cover": "/assets/music/cover/109951169585655912.webp",
+					"lyrics": {
+						"original": ""
+					}
+				}
+			]
+		}
+	]
+}

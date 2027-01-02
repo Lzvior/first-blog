@@ -1201,7 +1201,7 @@ document.getElementById("navbar")?.addEventListener("click", (e) => {
 
 {
 	import.meta.env.PROD && (
-		<script is:inline data-swup-ignore-script define:vars={{ scriptUrl: url('/pagefind/pagefind.js') }}>
+		<script is:inline data-swup-ignore-script define:vars={{ scriptUrl: url('/wasm/search.js') }}>
 			async function loadPagefind() {
 				if (window.__pagefindLoading || window.pagefind) return;
 				window.__pagefindLoading = true;

@@ -1,0 +1,53 @@
+---
+import PageTitle from "@/components/common/PageTitle.astro";
+import MusicRoom from "@/components/pages/music/MusicRoom.svelte";
+import { siteConfig } from "@/config";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
+
+if (!siteConfig.pages.music) {
+	return Astro.redirect("/404/");
+}
+
+const title = i18n(I18nKey.musicRoom);
+const description = "冬日音乐屋：自有歌单直链播放、三段声场均衡、16 段实时频谱与双语滚动歌词，站内换页不断播。";
+---
+
+<MainGridLayout title={title} description={description} hasOwnH1={true} sidebarPosition="none">
+	<div class="music-page-shell">
+		<header class="music-page-head">
+			<PageTitle
+				title={title}
+				eyebrow="Music Room"
+				description="把喜欢的歌收进一间安静的房间：自有音源直链播放，三段均衡调出暖意，歌词跟着时间慢慢走。"
+				variant="stacked"
+			/>
+		</header>
+		<MusicRoom client:load />
+	</div>
+</MainGridLayout>
+
+<style>
+	.music-page-shell {
+		display: grid;
+		gap: 0;
+		padding: clamp(1.1rem, 3vw, 2.3rem);
+		border: 1px solid color-mix(in oklab, var(--deep-text, #182328) 10%, transparent);
+		border-radius: 1.4rem;
+		background:
+			linear-gradient(180deg, color-mix(in oklab, var(--link-color, #197c84) 5%, transparent), transparent 26rem),
+			color-mix(in oklab, var(--card-bg, transparent) 72%, var(--page-bg, #fff) 28%);
+		box-shadow: 0 20px 50px -34px rgba(20, 36, 46, 0.38);
+	}
+	.music-page-head {
+		padding-bottom: 1.35rem;
+	}
+	@media (max-width: 720px) {
+		.music-page-shell {
+			margin-inline: -0.5rem;
+			padding: 1rem 0.85rem 1.2rem;
+			border-radius: 1rem;
+		}
+	}
+</style>

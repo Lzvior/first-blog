@@ -133,12 +133,14 @@ export const siteConfig: SiteConfig = {
 		sponsor: true,
 		// 留言板页面开关，需要配置评论系统
 		guestbook: false,
-		// 相册页面开关（站内相册已关闭，改由 Logo 站点面板外链到独立相册站）
-		gallery: false,
+		// 视觉相册：全部图片 / AI绘图 / 游戏插画
+		gallery: true,
 		// 收藏API页面开关
 		collections: true,
-		// 音乐可视化页面开关（对应页面/组件已移除，保留开关位以兼容类型）
-		music: false,
+		// 冬日音乐屋
+		music: true,
+		// 番剧与游戏进度
+		acg: true,
 		// 后台管理入口开关（后台已抽离到独立项目 ../admin，由 EdgeOne/服务器托管）
 		writing: false,
 		// 动态页面开关
@@ -180,12 +182,12 @@ export const siteConfig: SiteConfig = {
 		// Umami 统计配置
 		umamiAnalytics: {
 			websiteId: "32e83bb3-659a-4102-bf87-a2df28b3b58c",
-			// 新站点的 Share ID 尚未配置，留空并关闭 PV 接口查询，避免请求旧站点数据
-			shareId: "",
+			// 新站点的公开分享 ID，用于读取文章浏览量
+			shareId: "CkOUfDOLFVFwMNwb",
 			scriptUrl: "https://cloud.umami.is/script.js",
 			// 使用 Umami 的 PV 展示文章详情、列表与网格浏览量；启用时优先于评论系统统计
 			pageviews: {
-				enabled: false,
+				enabled: true,
 			},
 			// 是否追踪出站链接
 			trackOutboundLinks: true,

@@ -70,6 +70,9 @@ const moduleHint: Record<string, string> = {
 	places: "记录旅行足迹、地点与经纬度，保存后在足迹页展示。",
 	navigation: "按分类整理工具网站，直接修改名称、链接、图标与描述。",
 	gallery: "管理相册基本信息；相册内图片放到 public/gallery/<相册ID>/ 目录。",
+	music: "维护 src/data/music.json：歌单、曲目直链、封面与双语歌词（LRC 原文/译文）。保存后触发站点重建。",
+	acg: "维护 src/data/acg.json：追番进度、游戏进度、评分与刷新时间。时区使用 IANA 名称（如 Asia/Shanghai）。",
+	mascot: "维护 src/data/mascot.json：雪龙娘开关、位置尺寸、台词与任意门目标。",
 	sponsors: "管理赞助者名单与金额、日期。",
 	feeds: "管理朋友圈订阅源（RSS / 博客首页地址）。",
 };
@@ -79,16 +82,28 @@ $: moduleTransition = busy && embedded && requestedModule !== module;
 $: requestedLabel = contentModules.find((item) => item.id === requestedModule)?.label || "内容管理";
 $: moduleLabel = contentModules.find((item) => item.id === module)?.label || "内容管理";
 $: isList = contentModules.find((item) => item.id === module)?.isList === true;
+$: isJsonObject = contentModules.find((item) => item.id === module)?.jsonObject === true;
 
 let recordData: Record<string, unknown> = {};
 let listRows: Record<string, unknown>[] = [];
 let bodyText = "";
 let previewHtml = "";
 let previewError = "";
+let isJsonObject = false;
 
 $: {
 	try {
-		if (isList) {
+		if (isJsonObject) {
+			const parsed = JSON.parse(source || "{}");
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+				throw new Error("该模块需要一个 JSON 对象");
+			}
+			listRows = [];
+			recordData = {};
+			bodyText = "";
+			previewHtml = "";
+			previewError = "";
+		} else if (isList) {
 			const rows = JSON.parse(source || "[]");
 			if (!Array.isArray(rows) || rows.some((row) => !row || typeof row !== "object" || Array.isArray(row))) {
 				throw new Error("列表内容结构异常");
@@ -233,7 +248,7 @@ const mayLeave = () => !dirty || confirm("当前修改尚未保存，确定离�
 async function load() {
 	commitUrl = "";
 	const data = await request("GET");
-	if (isList) {
+	if (isList || isJsonObject) {
 		file = "list.json";
 		source = data.source;
 		version = data.version;
@@ -315,7 +330,7 @@ async function save() {
 		const rand = Math.random().toString(36).slice(2, 6);
 		file = `${module}-${today()}-${rand}.md`;
 	}
-	const method = isList ? "PUT" : version ? "PUT" : "POST";
+	const method = isList || isJsonObject ? "PUT" : version ? "PUT" : "POST";
 	const data = await request(method, { file, source, version });
 	version = data.version || version;
 	dirty = false;
@@ -529,10 +544,10 @@ onMount(() => {
     </div>
     <div class="cm-head-actions">
       <button type="button" class="cm-btn" disabled={busy || !authenticated} onclick={() => action(load)}>{busy ? "处理中…" : "刷新"}</button>
-      {#if module !== "friends" && !isList}
+      {#if module !== "friends" && !isList && !isJsonObject}
         <button type="button" class="cm-btn primary" disabled={busy} onclick={create}>＋ 新建记录</button>
       {/if}
-      {#if isList && module !== "friends"}
+      {#if (isList || isJsonObject) && module !== "friends"}
         <button type="button" class="cm-btn primary" disabled={busy || !opened} onclick={() => action(save)}>{busy ? "保存中…" : "保存全部更改"}</button>
       {/if}
     </div>
@@ -570,6 +585,14 @@ onMount(() => {
     {/if}
   {:else if !opened}
     <div class="cm-card cm-empty">{busy ? "正在读取内容…" : "尚未加载内容"}</div>
+  {:else if isJsonObject}
+    <div class="cm-card cm-stack">
+      <p class="cm-note">该模块以 JSON 对象保存，保存前会由后台校验字段；格式错误时不会提交。下方内容会实时校验。</p>
+      {#if previewError}<p class="cm-msg cm-error" role="status">{previewError}</p>{/if}
+      <label class="cm-field">JSON 内容
+        <textarea class="cm-input cm-json-editor" spellcheck="false" rows="22" value={source} oninput={e => { source = e.currentTarget.value; dirty = true; }}></textarea>
+      </label>
+    </div>
   {:else if isList}
     <!-- 列表类模块：全部使用可视化表单卡片，不再显示原始 JSON -->
     {#if module === "navigation"}

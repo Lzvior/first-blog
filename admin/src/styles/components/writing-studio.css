@@ -243,6 +243,24 @@
 	color: var(--primary);
 }
 
+.ws-color-tool {
+	padding: 0.25rem;
+}
+
+.ws-color-input {
+	width: 1.35rem;
+	height: 1.35rem;
+	padding: 0;
+	border: 1px solid rgb(0 0 0 / 0.2);
+	border-radius: 999px;
+	background: transparent;
+	cursor: pointer;
+}
+
+:root.dark .ws-color-input {
+	border-color: rgb(255 255 255 / 0.25);
+}
+
 /* ---------- 编辑 / 预览双栏 ---------- */
 .ws-body-grid {
 	display: flex;
@@ -361,6 +379,8 @@
 .ws-preview ol {
 	margin: 0.75em 0;
 	padding-left: 1.5em;
+	/* 容器为保留空格使用了 break-spaces，列表项必须恢复普通空白处理，否则每行之间会出现额外空行 */
+	white-space: normal;
 }
 
 .ws-preview ul {
@@ -372,7 +392,8 @@
 }
 
 .ws-preview li {
-	margin: 0.25em 0;
+	margin: 0.15em 0;
+	line-height: inherit;
 }
 
 .ws-preview blockquote {

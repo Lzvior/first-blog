@@ -51,6 +51,8 @@ export const ru: Translation = {
 	[Key.tocBuyCoffee]: "Угостить кофе",
 	[Key.tocSupportThanks]: "Спасибо за поддержку моего творчества чашкой кофе.",
 	[Key.music]: "Музыка",
+	[Key.musicRoom]: "Зимняя музыкальная комната",
+	[Key.acg]: "Аниме и игры",
 	[Key.musicNoPlaying]: "Ничего не воспроизводится",
 	[Key.musicNowPlaying]: "Сейчас играет {name}",
 	[Key.musicLyrics]: "Текст песни",

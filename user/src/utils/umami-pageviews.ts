@@ -24,6 +24,23 @@ export type UmamiPageviewOptions = {
 	shareId: string;
 };
 
+/**
+ * Umami Cloud 新版公开接口位于 /analytics/<region>/api，
+ * 自建 Umami 仍使用站点源站的 /api。
+ */
+export function resolveUmamiApiBase(scriptUrl: string): string {
+	if (!scriptUrl) return "";
+	try {
+		const url = new URL(scriptUrl);
+		if (url.hostname === "cloud.umami.is") {
+			return `${url.origin}/analytics/us`;
+		}
+		return url.origin;
+	} catch {
+		return "";
+	}
+}
+
 const pendingRequests = new Map<string, Promise<Map<string, number>>>();
 
 function getStorage(): Storage | null {

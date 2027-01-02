@@ -6,6 +6,9 @@ export type ContentModuleId =
 	| "friends"
 	| "navigation"
 	| "gallery"
+	| "music"
+	| "acg"
+	| "mascot"
 	| "sponsors"
 	| "feeds";
 export type AdminPageId =
@@ -25,6 +28,8 @@ export const contentModules: Array<
 		id: ContentModuleId;
 		group: "记录" | "站点";
 		isList: boolean;
+		/** 整个模块是一个 JSON 对象（不是行列表），用原始 JSON 编辑器维护。 */
+		jsonObject?: boolean;
 	}
 > = [
 	{
@@ -46,6 +51,9 @@ export const contentModules: Array<
 		isList: true,
 	},
 	{ id: "gallery", label: "相册", group: "站点", icon: "▧", isList: true },
+	{ id: "music", label: "音乐", group: "站点", icon: "♪", isList: true, jsonObject: true },
+	{ id: "acg", label: "番剧与游戏", group: "站点", icon: "▶", isList: true, jsonObject: true },
+	{ id: "mascot", label: "雪龙娘", group: "站点", icon: "❄", isList: true, jsonObject: true },
 	{ id: "sponsors", label: "赞助者", group: "站点", icon: "♡", isList: true },
 	{ id: "feeds", label: "朋友圈订阅", group: "站点", icon: "◉", isList: true },
 ];

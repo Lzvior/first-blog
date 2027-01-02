@@ -12,6 +12,7 @@ import { getSortedPosts, splitPinnedPosts } from "@/utils/content-utils";
 import { buildCoverImage, COVER_IMAGE_WIDTH } from "@/utils/cover-image";
 import { getApiUrlList, processCoverImageSync } from "@/utils/image-utils";
 import { renderPostCached } from "@/utils/post-render";
+import { resolveUmamiApiBase } from "@/utils/umami-pageviews";
 import { getFileDirFromPath, getPostUrlBySlug, url } from "@/utils/url-utils";
 import "@/styles/pages/article-list.css";
 
@@ -129,7 +130,7 @@ const umamiPageviews = {
 		!!umamiConfig?.pageviews?.enabled &&
 		!!umamiConfig.shareId &&
 		!!umamiConfig.scriptUrl,
-	apiBase: umamiConfig?.scriptUrl ? new URL(umamiConfig.scriptUrl).origin : "",
+	apiBase: umamiConfig?.scriptUrl ? resolveUmamiApiBase(umamiConfig.scriptUrl) : "",
 	shareId: umamiConfig?.shareId || "",
 };
 ---

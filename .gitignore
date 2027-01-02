@@ -10,3 +10,10 @@ dist/
 *.log
 .env
 .DS_Store
+
+# rust toolchain build artifacts
+rust/target/
+
+# user build caches and generated wasm artifacts
+user/.cache/
+user/public/wasm/

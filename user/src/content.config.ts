@@ -2,9 +2,13 @@ import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 import { collectionBase } from "../scripts/lib/content-root.mjs";
+import { publishedPostsGlob } from "./loaders/published-posts";
 
 const postsCollection = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx}", base: collectionBase("posts") }),
+	loader: publishedPostsGlob({
+		pattern: "**/*.{md,mdx}",
+		base: collectionBase("posts"),
+	}),
 	schema: z.object({
 		title: z.string(),
 		published: z.date(),

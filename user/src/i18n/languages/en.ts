@@ -51,6 +51,8 @@ export const en: Translation = {
 	[Key.tocBuyCoffee]: "Buy me a coffee",
 	[Key.tocSupportThanks]: "Thanks for supporting my work with a coffee.",
 	[Key.music]: "Music",
+	[Key.musicRoom]: "Winter Music Room",
+	[Key.acg]: "Anime & Games",
 	[Key.musicNoPlaying]: "No playing",
 	[Key.musicNowPlaying]: "Now playing {name}",
 	[Key.musicLyrics]: "Lyrics",

@@ -15,6 +15,9 @@ const modules = {
   friends: { file: 'src/data/friends.json' },
   navigation: { file: 'src/data/navigation.json' },
   gallery: { file: 'src/data/gallery.json' },
+  music: { file: 'src/data/music.json' },
+  acg: { file: 'src/data/acg.json' },
+  mascot: { file: 'src/data/mascot.json' },
   sponsors: { file: 'src/data/sponsors.json' },
   feeds: { file: 'src/data/feeds.json' },
   sidebar: { file: 'src/data/sidebar.json' },
@@ -29,7 +32,7 @@ function validate(module, source) {
   if (modules[module].file) {
     let items;
     try { items = JSON.parse(source); } catch { fail('JSON 格式错误'); }
-    const objectConfig = ['sidebar', 'announcements'].includes(module);
+    const objectConfig = ['sidebar', 'announcements', 'gallery', 'music', 'acg', 'mascot'].includes(module);
     if (objectConfig && (!items || typeof items !== 'object' || Array.isArray(items))) fail('设置内容必须为 JSON 对象');
     if (!objectConfig && !Array.isArray(items)) fail('内容必须为 JSON 数组');
     if (module === 'friends') {
@@ -49,6 +52,120 @@ function validate(module, source) {
         const error = validateAnnouncements(normalized);
         if (error) fail(error);
         return JSON.stringify(normalized, null, 2);
+      } else if (module === 'gallery') {
+        if (!Array.isArray(items.works)) fail('相册需要 works 数组');
+        const seen = new Set();
+        const works = items.works.map((work) => {
+          if (!work || typeof work !== 'object' || Array.isArray(work)) fail('相册条目必须为对象');
+          if (typeof work.id !== 'string' || !validPath(work.id) || seen.has(work.id)) fail('相册条目 ID 必须唯一且合法');
+          seen.add(work.id);
+          if (typeof work.title !== 'string' || !work.title.trim()) fail('相册条目需要标题');
+          if (typeof work.src !== 'string' || !work.src.trim()) fail('相册条目需要图片地址');
+          if (!['ai', 'game'].includes(work.category)) fail('相册分类只能是 ai 或 game');
+          if (work.alt !== undefined && typeof work.alt !== 'string') fail('alt 必须为字符串');
+          if (work.date !== undefined && typeof work.date !== 'string') fail('date 必须为字符串');
+          return {
+            id: work.id,
+            title: work.title.trim(),
+            alt: typeof work.alt === 'string' && work.alt.trim() ? work.alt.trim() : work.title.trim(),
+            src: work.src.trim(),
+            category: work.category,
+            ...(work.caption ? { caption: String(work.caption) } : {}),
+            date: typeof work.date === 'string' && work.date ? work.date : new Date().toISOString().slice(0, 10),
+            ...(Array.isArray(work.tags) ? { tags: work.tags.map(String) } : {}),
+            ...(Number.isFinite(work.width) ? { width: work.width } : {}),
+            ...(Number.isFinite(work.height) ? { height: work.height } : {}),
+          };
+        });
+        return JSON.stringify({ schemaVersion: 2, works }, null, 2);
+      } else if (module === 'music') {
+        if (!Array.isArray(items.playlists)) fail('音乐数据需要 playlists 数组');
+        const playlists = items.playlists.map((playlist) => {
+          if (!playlist || typeof playlist !== 'object' || Array.isArray(playlist)) fail('歌单必须为对象');
+          if (typeof playlist.id !== 'string' || !playlist.id.trim()) fail('歌单需要 id');
+          if (typeof playlist.title !== 'string' || !playlist.title.trim()) fail('歌单需要标题');
+          const tracks = Array.isArray(playlist.tracks) ? playlist.tracks : [];
+          const seen = new Set();
+          const normalizedTracks = tracks.map((track) => {
+            if (!track || typeof track !== 'object' || Array.isArray(track)) fail('曲目必须为对象');
+            if (typeof track.id !== 'string' || !track.id.trim() || seen.has(track.id)) fail('曲目需要唯一 id');
+            seen.add(track.id);
+            if (typeof track.title !== 'string' || !track.title.trim()) fail('曲目需要标题');
+            if (typeof track.artist !== 'string') fail('曲目需要 artist');
+            if (typeof track.audioUrl !== 'string' || !track.audioUrl.trim()) fail('曲目需要 audioUrl');
+            if (!/^(https?:\/\/|\/)/.test(track.audioUrl.trim())) fail('audioUrl 必须为 http(s) 或站内路径');
+            const lyrics = track.lyrics && typeof track.lyrics === 'object'
+              ? { original: String(track.lyrics.original ?? ""), ...(track.lyrics.translation ? { translation: String(track.lyrics.translation) } : {}) }
+              : undefined;
+            return {
+              id: track.id.trim(),
+              title: track.title.trim(),
+              artist: track.artist,
+              ...(track.album ? { album: String(track.album) } : {}),
+              audioUrl: track.audioUrl.trim(),
+              ...(track.cover ? { cover: String(track.cover) } : {}),
+              ...(Number.isFinite(track.duration) ? { duration: track.duration } : {}),
+              ...(lyrics ? { lyrics } : {}),
+              ...(Array.isArray(track.tags) ? { tags: track.tags.map(String) } : {}),
+            };
+          });
+          return {
+            id: playlist.id.trim(),
+            title: playlist.title.trim(),
+            ...(playlist.description ? { description: String(playlist.description) } : {}),
+            ...(playlist.cover ? { cover: String(playlist.cover) } : {}),
+            ...(Number.isFinite(playlist.order) ? { order: playlist.order } : {}),
+            ...(playlist.provider === 'meting' ? { provider: 'meting', meting: playlist.meting } : {}),
+            tracks: normalizedTracks,
+          };
+        });
+        return JSON.stringify({ schemaVersion: 1, playlists }, null, 2);
+      } else if (module === 'acg') {
+        const statuses = ['watching', 'completed', 'planned', 'paused', 'playing', 'on-hold', 'dropped'];
+        const normalizeEntry = (entry, kind) => {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) fail('ACG 条目必须为对象');
+          if (typeof entry.id !== 'string' || !entry.id.trim()) fail('ACG 条目需要 id');
+          if (typeof entry.title !== 'string' || !entry.title.trim()) fail('ACG 条目需要标题');
+          if (!statuses.includes(entry.status)) fail('ACG 状态无效');
+          if (entry.rating !== undefined && (!Number.isFinite(entry.rating) || entry.rating < 0 || entry.rating > 10)) fail('评分必须在 0-10 之间');
+          for (const key of ['current', 'total', 'hours']) if (entry[key] !== undefined && (!Number.isFinite(entry[key]) || entry[key] < 0)) fail(`${key} 必须为非负数`);
+          if (entry.reset) {
+            const { timezone, hour, minute } = entry.reset;
+            if (typeof timezone !== 'string' || !timezone) fail('刷新规则需要 timezone');
+            if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) fail('刷新时间无效');
+          }
+          return {
+            id: entry.id.trim(),
+            title: entry.title.trim(),
+            ...(entry.originalTitle ? { originalTitle: String(entry.originalTitle) } : {}),
+            ...(entry.cover ? { cover: String(entry.cover) } : {}),
+            status: entry.status,
+            ...(Number.isFinite(entry.current) ? { current: entry.current } : {}),
+            ...(Number.isFinite(entry.total) ? { total: entry.total } : {}),
+            ...(entry.unit ? { unit: String(entry.unit) } : {}),
+            ...(Number.isFinite(entry.rating) ? { rating: entry.rating } : {}),
+            ...(entry.comment ? { comment: String(entry.comment) } : {}),
+            ...(Array.isArray(entry.tags) ? { tags: entry.tags.map(String) } : {}),
+            ...(entry.link ? { link: String(entry.link) } : {}),
+            ...(entry.platform ? { platform: String(entry.platform) } : {}),
+            ...(Number.isFinite(entry.hours) ? { hours: entry.hours } : {}),
+            ...(entry.nextEpisodeAt ? { nextEpisodeAt: String(entry.nextEpisodeAt) } : {}),
+            ...(kind === 'games' && entry.reset ? { reset: { timezone: String(entry.reset.timezone), hour: entry.reset.hour, minute: entry.reset.minute } } : {}),
+          };
+        };
+        const anime = Array.isArray(items.anime) ? items.anime.map((entry) => normalizeEntry(entry, 'anime')) : [];
+        const games = Array.isArray(items.games) ? items.games.map((entry) => normalizeEntry(entry, 'games')) : [];
+        return JSON.stringify({ schemaVersion: 1, anime, games }, null, 2);
+      } else if (module === 'mascot') {
+        if (typeof items.enabled !== 'boolean') fail('看板娘需要 enabled 布尔值');
+        if (!['snow-dragon', 'custom'].includes(items.mode)) fail('看板娘模式无效');
+        if (items.anchor && !['bottom-right', 'bottom-left', 'top-right', 'top-left'].includes(items.anchor)) fail('看板娘锚点无效');
+        if (items.portalTargets !== undefined && !Array.isArray(items.portalTargets)) fail('任意门目标必须为数组');
+        for (const target of items.portalTargets ?? []) {
+          if (!target || typeof target.label !== 'string' || typeof target.url !== 'string') fail('任意门目标需要 label 与 url');
+          if (!target.url.startsWith('/') && !webUrl(target.url)) fail('任意门地址必须为站内路径或 HTTP(S)');
+        }
+        return JSON.stringify(items, null, 2);
       } else if (items.position && !['left', 'right', 'both'].includes(items.position)) fail('侧栏位置无效');
       for (const key of ["leftComponents", "rightComponents", "mobileBottomComponents"]) if (key in items && !Array.isArray(items[key])) fail(`${key} 必须为数组`);
       return;
@@ -260,7 +377,11 @@ export async function uploadContentImage(store,module,body,env=process.env) {
   if(module === 'gallery') {
     if(!validPath(body.album) || body.album.includes('/')) fail('请填写相册 ID');
     const albums = await store.read(modules.gallery.file);
-    if(!albums || !JSON.parse(albums.source).some(x=>x.id===body.album)) fail('请先保存相册元数据');
+    if (!albums) fail('请先保存相册元数据');
+    let galleryData;
+    try { galleryData = JSON.parse(albums.source); } catch { fail('相册数据格式错误'); }
+    const works = Array.isArray(galleryData?.works) ? galleryData.works : [];
+    if (!works.some((work) => work.id === body.album)) fail('请先保存相册元数据');
     directory = `gallery/${body.album}`;
   }
   const file = `${directory}/${randomUUID()}.${match[1]==='jpeg'?'jpg':match[1]}`;

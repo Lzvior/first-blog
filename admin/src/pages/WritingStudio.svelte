@@ -1,5 +1,6 @@
 <script lang="ts">
 import {
+	Baseline,
 	Bold,
 	CloudOff,
 	Code,
@@ -45,6 +46,10 @@ import {
 	saveLocalBuffer,
 } from "@/utils/admin-editor-state";
 import { sanitizeMarkdownHtml } from "@/utils/admin-markdown-preview";
+import {
+	compressImageForUpload,
+	imageSourceLimit,
+} from "@/utils/image-compress";
 import "@/styles/components/writing-studio.css";
 
 interface PostItem {
@@ -157,6 +162,7 @@ let bodyImageUrl = $state("");
 let bodyImageFileInput: HTMLInputElement | undefined = $state();
 let uploadingBodyImage = $state(false);
 let bodyImageError = $state("");
+let textColor = $state("#e11d48");
 let editorNotice = $state("");
 let imageRefsSnapshot: string[] = [];
 
@@ -507,8 +513,8 @@ async function uploadCover(event: Event) {
 	const input = event.currentTarget as HTMLInputElement;
 	const file = input.files?.[0];
 	if (!file || uploadingCover) return;
-	if (file.size > 3 * 1024 * 1024) {
-		coverUploadError = "图片不能超过 3 MiB";
+	if (file.size > imageSourceLimit(file)) {
+		coverUploadError = "图片过大：普通图片最多 20 MiB，GIF 最多 3 MiB";
 		input.value = "";
 		return;
 	}
@@ -516,12 +522,7 @@ async function uploadCover(event: Event) {
 	coverUploadError = "";
 	uploadingCover = true;
 	try {
-		const dataUrl = await new Promise<string>((resolve, reject) => {
-			const reader = new FileReader();
-			reader.onload = () => resolve(reader.result as string);
-			reader.onerror = () => reject(new Error("read failed"));
-			reader.readAsDataURL(file);
-		});
+		const dataUrl = await compressImageForUpload(file);
 		const res = await fetch("/api/writing/images/", {
 			method: "POST",
 			headers: authHeaders(),
@@ -540,8 +541,9 @@ async function uploadCover(event: Event) {
 			return;
 		}
 		form.image = data.image ?? "";
-	} catch {
-		coverUploadError = "封面上传失败，请重试";
+	} catch (error) {
+		coverUploadError =
+			error instanceof Error ? error.message : "封面上传失败，请重试";
 	} finally {
 		uploadingCover = false;
 		input.value = "";
@@ -568,8 +570,8 @@ async function uploadBodyImage(event: Event) {
 	const input = event.currentTarget as HTMLInputElement;
 	const file = input.files?.[0];
 	if (!file || uploadingBodyImage) return;
-	if (file.size > 3 * 1024 * 1024) {
-		bodyImageError = "图片不能超过 3 MiB";
+	if (file.size > imageSourceLimit(file)) {
+		bodyImageError = "图片过大：普通图片最多 20 MiB，GIF 最多 3 MiB";
 		input.value = "";
 		return;
 	}
@@ -577,12 +579,7 @@ async function uploadBodyImage(event: Event) {
 	bodyImageError = "";
 	uploadingBodyImage = true;
 	try {
-		const dataUrl = await new Promise<string>((resolve, reject) => {
-			const reader = new FileReader();
-			reader.onload = () => resolve(reader.result as string);
-			reader.onerror = () => reject(new Error("read failed"));
-			reader.readAsDataURL(file);
-		});
+		const dataUrl = await compressImageForUpload(file);
 		const res = await fetch("/api/writing/images/", {
 			method: "POST",
 			headers: authHeaders(),
@@ -604,8 +601,9 @@ async function uploadBodyImage(event: Event) {
 			const fallbackAlt = file.name.replace(/\.[^.]+$/, "");
 			insertBodyImage(data.image, bodyImageAlt.trim() || fallbackAlt);
 		}
-	} catch {
-		bodyImageError = "图片上传失败，请重试";
+	} catch (error) {
+		bodyImageError =
+			error instanceof Error ? error.message : "图片上传失败，请重试";
 	} finally {
 		uploadingBodyImage = false;
 		input.value = "";
@@ -888,22 +886,16 @@ function insertCodeBlock() {
 	refocusEditor(el, s + snippet.length, s + snippet.length);
 }
 
-// --- 左右对照滚动 ---
-let previewEl: HTMLElement | undefined = $state();
-let syncingScroll = false;
-
-function syncEditorScroll(source: "editor" | "preview") {
-	if (syncingScroll || !editorEl || !previewEl) return;
-	const from = source === "editor" ? editorEl : previewEl;
-	const to = source === "editor" ? previewEl : editorEl;
-	const maxFrom = from.scrollHeight - from.clientHeight;
-	const maxTo = to.scrollHeight - to.clientHeight;
-	if (maxFrom <= 0 || maxTo <= 0) return;
-	syncingScroll = true;
-	to.scrollTop = (from.scrollTop / maxFrom) * maxTo;
-	requestAnimationFrame(() => {
-		syncingScroll = false;
-	});
+function applyTextColor() {
+	const el = editorEl;
+	if (!el) return;
+	const { selectionStart: s, selectionEnd: e, value } = el;
+	const selected = value.slice(s, e) || "彩色文本";
+	const color = /^#[0-9a-f]{6}$/i.test(textColor) ? textColor : "#e11d48";
+	const prefix = `<font color="${color}">`;
+	const suffix = "</font>";
+	content = value.slice(0, s) + prefix + selected + suffix + value.slice(e);
+	refocusEditor(el, s + prefix.length, s + prefix.length + selected.length);
 }
 
 // --- 供工作台/侧栏调用：进入新建、离开前确认、保存 ---
@@ -1303,6 +1295,18 @@ onMount(() => {
 				<button class="ws-tool" onclick={() => insertLinePrefix("### ")} title="三级标题">
 					<Heading3 size={17} />
 				</button>
+				<label class="ws-tool ws-color-tool" title="选择字体颜色">
+					<input
+						class="ws-color-input"
+						type="color"
+						bind:value={textColor}
+						aria-label="字体颜色"
+						onchange={applyTextColor}
+					/>
+				</label>
+				<button class="ws-tool" onclick={applyTextColor} title="给选中文字上色">
+					<Baseline size={16} />
+				</button>
 				<button class="ws-tool" onclick={() => insertWrap("**", "**", "粗体文本")} title="粗体">
 					<Bold size={16} />
 				</button>
@@ -1425,7 +1429,6 @@ onMount(() => {
 						class="ws-editor font-mono"
 						bind:this={editorEl}
 						bind:value={content}
-						onscroll={() => syncEditorScroll("editor")}
 						onkeydown={handleEditorKeydown}
 						oninput={handleEditorInput}
 						placeholder="用 Markdown 书写正文…（Ctrl / Cmd + S 快速保存）"
@@ -1440,7 +1443,7 @@ onMount(() => {
 					class:is-active={mobilePane === "preview"}
 					data-pane="preview"
 				>
-					<div class="ws-preview" bind:this={previewEl} onscroll={() => syncEditorScroll("preview")}>
+					<div class="ws-preview">
 						{#if content.trim()}
 							{@html previewHtml}
 						{:else}

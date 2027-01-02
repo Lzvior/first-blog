@@ -18,7 +18,7 @@ const description = i18n(I18nKey.searchDescription);
 </MainGridLayout>
 
 {import.meta.env.PROD && (
-<script is:inline define:vars={{ scriptUrl: url('/pagefind/pagefind.js') }}>
+<script is:inline define:vars={{ scriptUrl: url('/wasm/search.js') }}>
     if (!window.pagefind) {
         async function loadPagefind() {
             const url = scriptUrl.replace(/\/$/, "")

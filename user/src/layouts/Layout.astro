@@ -9,6 +9,8 @@ import FancyboxManager from "@components/features/FancyboxManager.astro";
 import FontManager from "@components/features/FontManager.astro";
 import MusicManager from "@components/features/MusicManager.astro";
 import MusicPlayer from "@components/features/MusicPlayer.astro";
+import MascotHost from "@/components/pages/mascot/MascotHost.svelte";
+import EncryptedBlockManager from "@/components/features/EncryptedBlockManager.svelte";
 import PageLoader from "@components/features/PageLoader.astro";
 import PrivacyModal from "@components/features/PrivacyModal.astro";
 import ToastStack from "@components/features/ToastStack.astro";
@@ -20,6 +22,8 @@ import NavbarProfileCard from "@components/layout/NavbarProfileCard.astro";
 import FloatingDock from "@/components/controls/FloatingDock.astro";
 
 import { expressiveCodeConfig, homeConfig, siteConfig } from "@/config";
+import mascotData from "@/data/mascot.json";
+import type { MascotConfig } from "@/types/features";
 import { PAGE_WIDTH } from "@/constants/constants";
 import { defaultFavicons } from "@/constants/icon";
 import I18nKey from "@/i18n/i18nKey";
@@ -31,6 +35,8 @@ import "@/styles/main.css";
 import "@/styles/variables.styl";
 import "@/styles/markdown-extend.styl";
 import "@rehype-callouts-theme";
+
+const mascotConfig = mascotData as MascotConfig;
 
 interface ArticleMeta {
 	published?: Date;
@@ -292,6 +298,8 @@ const siteLang = lang.replace("_", "-");
     {/* 全局持久化组件 — Swup 容器外，所有页面共享（CLAUDE.md 4.2） */}
     <DynamicIsland />
     <MusicPlayer />
+    {mascotConfig.enabled && <MascotHost client:idle config={mascotConfig} />}
+    <EncryptedBlockManager client:idle />
     <FloatingDock />
     <MobileDock />
     {/* Logo 资料卡面板：挂 body 末尾而非 #navbar 内——移动端 #navbar 整体

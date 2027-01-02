@@ -53,6 +53,16 @@ export const LinkPresets: { [key in LinkPreset]: NavBarLink } = {
 		url: "/collections/",
 		icon: "material-symbols:bookmark",
 	},
+	[LinkPreset.Music]: {
+		name: i18n(I18nKey.musicRoom),
+		url: "/music/",
+		icon: "material-symbols:music-note",
+	},
+	[LinkPreset.Acg]: {
+		name: i18n(I18nKey.acg),
+		url: "/acg/",
+		icon: "material-symbols:movie",
+	},
 	[LinkPreset.Stats]: {
 		name: i18n(I18nKey.stats),
 		url: "/stats/",

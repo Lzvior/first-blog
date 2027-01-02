@@ -85,6 +85,7 @@ export type SiteConfig = {
 		gallery: boolean; // 相册页面开关
 		collections: boolean; // 收藏API页面开关
 		music: boolean; // 音乐可视化页面开关
+		acg: boolean; // 番剧与游戏进度页面开关
 		writing: boolean; // 写作/后台入口开关
 		dynamic: boolean; // 动态页面开关
 		calendar: boolean; // 日历页面开关
@@ -211,6 +212,8 @@ export enum LinkPreset {
 	NavPosts = 16,
 	NavMy = 17,
 	NavLinks = 19,
+	Music = 20,
+	Acg = 21,
 }
 
 export type NavBarLink = {

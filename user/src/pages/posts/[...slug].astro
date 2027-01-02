@@ -547,6 +547,12 @@ const serializedJsonLd = serializeJsonLd(jsonLd);
   }
 
   <div class="flex w-full rounded-(--radius-large) overflow-hidden relative mb-2">
+    <div
+      hidden
+      data-search-meta
+      data-category={entry.data.category || ""}
+      data-tags={Array.isArray(entry.data.tags) ? entry.data.tags.join(",") : ""}
+    ></div>
     <div id="post-container" class="card-base z-10 px-3 pb-4 pt-0 relative w-full">
       {entry.data.password ? (
         <EncryptedPost password={entry.data.password} slug={entry.id} hint={entry.data.passwordHint}>

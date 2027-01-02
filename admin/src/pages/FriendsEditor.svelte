@@ -146,6 +146,25 @@ async function toggle(row: Record<string, unknown>) {
 		),
 	);
 }
+// 权重是唯一顺序来源：按 weight 降序（同权重按原顺序）展示，上下移动后统一重排权重。
+$: sortedRows = rows
+	.map((row, index) => ({
+		row,
+		index,
+		weight: Number.isFinite(Number(row.weight)) ? Number(row.weight) : 0,
+	}))
+	.sort((a, b) => b.weight - a.weight || a.index - b.index)
+	.map((item) => item.row);
+async function move(row: Record<string, unknown>, delta: number) {
+	if (busy || submitting || uploading) return;
+	const list = [...sortedRows];
+	const from = list.indexOf(row);
+	const to = from + delta;
+	if (from < 0 || to < 0 || to >= list.length) return;
+	[list[from], list[to]] = [list[to], list[from]];
+	const next = list.map((item, index) => ({ ...item, weight: (list.length - index) * 10 }));
+	await onsave(next);
+}
 async function remove(row: Record<string, unknown>) {
 	if (
 		busy ||
@@ -250,14 +269,14 @@ onMount(() => {
   <section class="fe-list" aria-label="已有友链">
     <div class="fe-heading"><h3>已有友链</h3><span>{rows.length} 个站点</span></div>
     {#if rows.length === 0}<p class="fe-empty">还没有友链，填写上面的四项即可添加。</p>{/if}
-    {#each rows as row}
+    {#each sortedRows as row, rowIndex}
       {@const status = friendStatusFor(report, String(row.siteurl))}
       <article class="friend-editor-row" data-friend-row class:fe-disabled={row.enabled === false}>
         <div class="fe-row-info"><strong>{String(row.title)}</strong><a href={String(row.siteurl)} target="_blank" rel="noopener noreferrer">{String(row.siteurl)}</a><p>{String(row.desc || "")}</p>
           <div class="fe-row-status"><span class="fe-status" data-status={status?.status || "unknown"}>{row.enabled === false ? "已停用 · " : ""}{friendStatusLabel(status)}</span>{#if status?.checkedAt}<small>{friendCheckedTime(status.checkedAt)} 检测{#if status.httpStatus} · HTTP {status.httpStatus}{/if}{#if status.latencyMs != null} · {status.latencyMs} ms{/if}</small>{/if}</div>
           {#if row.linkpage}<small class="fe-muted">反链：{status?.backlink === "found" ? "已找到" : status?.backlink === "missing" ? "未找到，建议人工确认" : "尚未检测"}</small>{/if}
         </div>
-        <div class="fe-actions"><button type="button" onclick={() => edit(row)}>编辑</button><button type="button" onclick={() => void toggle(row)}>{row.enabled === false ? "启用" : "停用"}</button><button type="button" class="fe-delete" onclick={() => void remove(row)}>删除</button></div>
+        <div class="fe-actions"><button type="button" disabled={rowIndex === 0} title="上移（权重更高）" aria-label="上移" onclick={() => void move(row, -1)}>↑</button><button type="button" disabled={rowIndex === sortedRows.length - 1} title="下移（权重更低）" aria-label="下移" onclick={() => void move(row, 1)}>↓</button><button type="button" onclick={() => edit(row)}>编辑</button><button type="button" onclick={() => void toggle(row)}>{row.enabled === false ? "启用" : "停用"}</button><button type="button" class="fe-delete" onclick={() => void remove(row)}>删除</button></div>
       </article>
     {/each}
     {#if statusError}<p class="fe-muted">{statusError}</p>{/if}

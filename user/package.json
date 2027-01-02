@@ -6,7 +6,7 @@
 		"dev": "astro dev",
 		"start": "astro dev",
 		"check": "astro check",
-		"build": "node scripts/generate-icons.js && tsx scripts/generate-lqips.ts && astro build && pagefind --site dist && node scripts/prune-unused-assets.js",
+		"build": "node scripts/generate-icons.js && tsx scripts/generate-lqips.ts && astro build && node scripts/rust-tools.mjs search-build dist dist/search-index && node scripts/prune-unused-assets.js",
 		"preview": "astro preview",
 		"astro": "astro",
 		"type-check": "tsc --noEmit",
@@ -16,6 +16,7 @@
 		"preinstall": "npx only-allow pnpm",
 		"icons": "node scripts/generate-icons.js",
 		"lqips": "tsx scripts/generate-lqips.ts",
+		"wasm": "node scripts/build-wasm.mjs",
 		"indexnow": "tsx scripts/indexnow.ts"
 	},
 	"dependencies": {
@@ -60,7 +61,6 @@
 		"lunar-typescript": "^1.8.8",
 		"marked": "^16.4.2",
 		"mdast-util-to-string": "^4.0.0",
-		"pagefind": "^1.6.0",
 		"pako": "^2.2.0",
 		"qrcode": "^1.5.4",
 		"reading-time": "^1.5.0",

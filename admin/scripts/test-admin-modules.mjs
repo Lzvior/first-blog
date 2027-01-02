@@ -10,12 +10,12 @@ test("shared module catalog provides every left navigation destination once", as
   assert.deepEqual(adminNavigationGroups.map(group => group.label), ["常用", "记录", "站点"]);
   assert.deepEqual(adminNavigationGroups.flatMap(group => group.items.map(item => item.id)), [
     "dashboard", "writing", "routines", "notebooks", "dynamic", "places",
-    "settings", "announcements", "friends", "navigation", "gallery", "sponsors", "feeds",
+    "settings", "announcements", "friends", "navigation", "gallery", "music", "acg", "mascot", "sponsors", "feeds",
   ]);
   assert.deepEqual(contentModules.map(item => item.id), [
-    "routines", "notebooks", "dynamic", "places", "friends", "navigation", "gallery", "sponsors", "feeds",
+    "routines", "notebooks", "dynamic", "places", "friends", "navigation", "gallery", "music", "acg", "mascot", "sponsors", "feeds",
   ]);
-  assert.deepEqual(contentModules.filter(item => item.isList).map(item => item.id), ["friends", "navigation", "gallery", "sponsors", "feeds"]);
+  assert.deepEqual(contentModules.filter(item => item.isList).map(item => item.id), ["friends", "navigation", "gallery", "music", "acg", "mascot", "sponsors", "feeds"]);
   for (const item of contentModules) {
     assert.equal(isContentModule(item.id), true);
     assert.ok(item.label && item.icon && item.group);
@@ -27,7 +27,7 @@ test("shared module catalog provides every left navigation destination once", as
 test("page resolution keeps legacy content and admin-prefixed links compatible", async () => {
   assert.ok(existsSync(catalogUrl), "page aliases must be handled by the shared catalog");
   const { resolveAdminPage } = await import(catalogUrl.href);
-  for (const id of ["dashboard", "writing", "routines", "notebooks", "settings", "announcements", "dynamic", "places", "friends", "navigation", "gallery", "sponsors", "feeds"]) {
+  for (const id of ["dashboard", "writing", "routines", "notebooks", "settings", "announcements", "dynamic", "places", "friends", "navigation", "gallery", "music", "acg", "mascot", "sponsors", "feeds"]) {
     assert.equal(resolveAdminPage("#" + id), id);
     assert.equal(resolveAdminPage("#admin-" + id), id);
   }

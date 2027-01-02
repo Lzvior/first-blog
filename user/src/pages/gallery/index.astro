@@ -1,12 +1,12 @@
 ---
-import Icon from "@components/common/Icon.astro";
 import PageTitle from "@/components/common/PageTitle.astro";
-import AlbumCard from "@/components/pages/gallery/AlbumCard.astro";
-import { galleryConfig, siteConfig } from "@/config";
+import GalleryPage from "@/components/pages/gallery/GalleryPage.svelte";
+import { siteConfig } from "@/config";
+import galleryData from "@/data/gallery.json";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
-import { getAlbumCover, scanAlbumPhotos } from "@/utils/gallery-utils";
+import type { GalleryData, GalleryWork } from "@/types/features";
 import "@/styles/pages/gallery.css";
 
 if (!siteConfig.pages.gallery) {
@@ -15,155 +15,76 @@ if (!siteConfig.pages.gallery) {
 
 const title = i18n(I18nKey.gallery);
 const description = i18n(I18nKey.galleryDescription);
-
-const albums = await Promise.all(
-	galleryConfig.albums.map(async (album) => {
-		const photos = await scanAlbumPhotos(album.id);
-		const cover = getAlbumCover(album, photos);
-		return { ...album, cover, photoCount: photos.length };
-	}),
-);
-const galleryTabs = [
-	{ id: "all", label: "全部", icon: "material-symbols:apps-rounded" },
-	...Array.from(
-		new Set(galleryConfig.albums.flatMap((album) => album.tags ?? [])),
-	).map((tag) => ({
-		id: tag,
-		label: tag,
-		icon:
-			tag.toLowerCase() === "ai"
-				? "material-symbols:auto-awesome-rounded"
-				: "material-symbols:image-rounded",
-	})),
-];
+const raw = galleryData as Partial<GalleryData>;
+const works: GalleryWork[] = Array.isArray(raw.works)
+	? raw.works
+			.filter(
+				(work): work is GalleryWork =>
+					Boolean(work) &&
+					typeof work.id === "string" &&
+					typeof work.title === "string" &&
+					typeof work.src === "string" &&
+					(work.category === "ai" || work.category === "game"),
+			)
+			.map((work) => ({
+				...work,
+				alt: work.alt || work.title,
+				date: work.date || "",
+			}))
+	: [];
+const labels = {
+	all: "全部图片",
+	ai: "AI绘图",
+	game: "游戏插画",
+	book: "翻页画册",
+	wall: "美术馆墙",
+	empty: "还没有挂上作品",
+	slideshow: "开始放映",
+	pause: "暂停放映",
+	previous: "上一幅",
+	next: "下一幅",
+	close: "关闭灯箱",
+	palette: "画作五色",
+	paletteUnavailable: "这张图片不允许读取像素，无法提取色板",
+	copied: "已复制色值",
+	copyFailed: "复制失败，请手动选择色值",
+};
 ---
 
-<MainGridLayout title={title} description={description} hasOwnH1={true}>
-  <div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32" data-gallery-page>
-    <div class="card-base z-10 px-9 py-6 relative w-full">
-      <div class="mb-8">
-        <PageTitle
-          title={title}
-          eyebrow="Gallery"
-          description={i18n(I18nKey.galleryMotto)}
-          variant="stacked"
-        />
-      </div>
-
-      {albums.length > 0 ? (
-        <div class="gallery-tabs-wrapper">
-          <div class="gallery-tabs-pill" data-gallery-tab-nav role="tablist" aria-label="相册分类">
-            <div class="gallery-tabs-indicator" data-gallery-tab-indicator></div>
-            {galleryTabs.map((tab, index) => (
-              <button
-                class:list={[
-                  "gallery-tab-btn",
-                  {
-                    "gallery-tab-btn--active": index === 0,
-                    "gallery-tab-btn--inactive": index !== 0,
-                  },
-                ]}
-                data-gallery-tab={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={index === 0 ? "true" : "false"}
-                aria-controls="gallery-albums"
-              >
-                <Icon name={tab.icon} width="14" height="14" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div id="gallery-albums" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-6" role="tabpanel">
-          {albums.map((album) => (
-            <AlbumCard
-              id={album.id}
-              name={album.name}
-              cover={album.cover}
-              description={album.description}
-              date={album.date}
-              location={album.location}
-              tags={album.tags}
-              photoCount={album.photoCount}
-            />
-          ))}
-        </div>
-      ) : (
-        <div class="flex flex-col items-center justify-center py-16 text-neutral-400 dark:text-neutral-500">
-          <Icon name="material-symbols:photo-library" class="text-6xl mb-4 opacity-50" />
-          <p class="text-lg">{i18n(I18nKey.galleryNoAlbums)}</p>
-        </div>
-      )}
-    </div>
-  </div>
-
-  <script is:inline>
-    (function() {
-      if (window.__galleryTabsReady) return;
-      window.__galleryTabsReady = true;
-
-      function updateGalleryIndicator(nav) {
-        if (!nav) return;
-        var indicator = nav.querySelector("[data-gallery-tab-indicator]");
-        if (!indicator) return;
-        var activeBtn = nav.querySelector(".gallery-tab-btn--active");
-        if (!activeBtn) return;
-        var navRect = nav.getBoundingClientRect();
-        var btnRect = activeBtn.getBoundingClientRect();
-        indicator.style.left = (btnRect.left - navRect.left) + "px";
-        indicator.style.top = (btnRect.top - navRect.top) + "px";
-        indicator.style.width = btnRect.width + "px";
-        indicator.style.height = btnRect.height + "px";
-        indicator.style.opacity = "1";
-      }
-
-      function activateGalleryTab(tabId) {
-        var tabButtons = document.querySelectorAll("[data-gallery-tab]");
-        var albums = document.querySelectorAll("[data-gallery-album]");
-
-        tabButtons.forEach(function(btn) {
-          var isActive = btn.dataset.galleryTab === tabId;
-          btn.classList.toggle("gallery-tab-btn--active", isActive);
-          btn.classList.toggle("gallery-tab-btn--inactive", !isActive);
-          btn.setAttribute("aria-selected", String(isActive));
-        });
-
-        albums.forEach(function(album) {
-          var tags = (album.dataset.galleryTags || "").split(",");
-          var isVisible = tabId === "all" || tags.indexOf(tabId) !== -1;
-          album.classList.toggle("hidden", !isVisible);
-        });
-
-        var nav = document.querySelector("[data-gallery-tab-nav]");
-        if (nav) updateGalleryIndicator(nav);
-      }
-
-      document.addEventListener("click", function(event) {
-        var target = event.target;
-        if (!(target instanceof Element)) return;
-        var btn = target.closest("[data-gallery-tab]");
-        if (!btn) return;
-        activateGalleryTab(btn.dataset.galleryTab);
-      });
-
-      window.addEventListener("resize", function() {
-        var nav = document.querySelector("[data-gallery-tab-nav]");
-        if (nav) updateGalleryIndicator(nav);
-      });
-
-      function initGalleryTabs() {
-        var nav = document.querySelector("[data-gallery-tab-nav]");
-        if (nav) {
-          requestAnimationFrame(function() {
-            updateGalleryIndicator(nav);
-          });
-        }
-      }
-
-      initGalleryTabs();
-      document.addEventListener("astro:page-load", initGalleryTabs);
-    })();
-  </script>
+<MainGridLayout title={title} description={description} hasOwnH1={true} sidebarPosition="none">
+	<div class="gallery-page-shell">
+		<header class="gallery-page-head">
+			<PageTitle
+				title={title}
+				eyebrow="Gallery"
+				description={i18n(I18nKey.galleryMotto)}
+				variant="stacked"
+			/>
+		</header>
+		<GalleryPage client:load works={works} {labels} />
+	</div>
 </MainGridLayout>
+
+<style>
+	.gallery-page-shell {
+		display: grid;
+		gap: 0;
+		padding: clamp(1.1rem, 3vw, 2.3rem);
+		border: 1px solid color-mix(in oklab, var(--deep-text, #182328) 10%, transparent);
+		border-radius: 1.4rem;
+		background:
+			linear-gradient(180deg, color-mix(in oklab, var(--link-color, #197c84) 5%, transparent), transparent 24rem),
+			color-mix(in oklab, var(--card-bg, transparent) 72%, var(--page-bg, #fff) 28%);
+		box-shadow: 0 20px 50px -34px rgba(20, 36, 46, 0.38);
+	}
+	.gallery-page-head {
+		padding-bottom: 1.35rem;
+	}
+	@media (max-width: 720px) {
+		.gallery-page-shell {
+			margin-inline: -0.5rem;
+			padding: 1rem 0.85rem 1.2rem;
+			border-radius: 1rem;
+		}
+	}
+</style>

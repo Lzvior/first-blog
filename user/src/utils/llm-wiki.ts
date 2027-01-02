@@ -1,6 +1,7 @@
 import type { CollectionEntry } from "astro:content";
 import GithubSlugger from "github-slugger";
 import { getSortedPosts } from "@/utils/content-utils";
+import { stripEncryptBlocks } from "@/utils/encrypt-block-utils";
 import { getPostUrlBySlug } from "@/utils/url-utils";
 
 export type WikiPost = CollectionEntry<"posts">;
@@ -148,7 +149,7 @@ function getContentView(post: WikiPost): {
 	excerpt: string;
 	characterCount: number;
 } {
-	const content = post.body?.trim() ?? "";
+	const content = stripEncryptBlocks(post.body ?? "").trim();
 	const sections = buildSections(content, post.data.title);
 	const plainText = stripMarkdown(content);
 	return {
